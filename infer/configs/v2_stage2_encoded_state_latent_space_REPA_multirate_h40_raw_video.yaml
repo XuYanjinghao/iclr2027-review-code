@@ -1,0 +1,20 @@
+# Raw-video deployment profile for the REPA multirate H40 policy.
+# The training config preserves role-specific temporal sampling, while the
+# shared override replaces offline visual/cache inputs with online RGB encoding.
+extends:
+  - ../../configs/train/v2_stage2_encoded_state_latent_space_REPA_multirate_h40.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+# Diagnostic deployment override: this checkpoint was trained from the
+# pick_bucket-only Stage-2 dataset, whose action targets use task-local stats.
+# Keep both runtime normalization files explicit so the policy backend does not
+# fall back to the global DexJoCo files inherited from the Stage-2 base config.
+data:
+  statistics_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted/pick_bucket/meta/action_normalizer_absolute_d324_v1.json
+  state_statistics_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted/pick_bucket/meta/state_normalizer_absolute_d324_v1.json
+
+guidance:
+  ig:
+    scale: 1.0
+    t_min: 0.0
+    t_max: 0.9

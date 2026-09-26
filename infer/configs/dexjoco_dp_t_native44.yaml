@@ -1,0 +1,11 @@
+extends:
+  - ../../configs/train/dexjoco_dp_t_native44.yaml
+simulation:
+  runner_mode: dexjoco_dp_t_native44
+  visual_mode: rgb
+  rgb_key: model
+  native_robot_space: true
+inference:
+  num_inference_steps: 10
+  # Keep disabled initially: raw44 uses direct native actions and newest chunk.
+  temporal_ensemble_decay: null

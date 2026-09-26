@@ -1,0 +1,38 @@
+# DexterousMapping v2 Stage-2 实验：Direct State Latent Space
+#
+# 本实验冻结或半冻结 Action-Query Stage-1 encoder/decoder，训练 Latent DiT 在
+# fused encoder token 空间做条件 flow matching，最后解码回真实动作。
+# 通用模型图、数据、normalizer、损失和优化器参数均继承自 v2_stage2_base.yaml。
+
+extends: v2_stage2_base.yaml
+
+experiment:
+  # direct_proprio_current_image 数据流：
+  # - 原始 actor proprio 使用独立 state normalizer，不经过 actor encoder；
+  #   是否作为 DiT token 由 latent_dit_policy.proprio_conditioning 决定。
+  # - actor 多视角视觉帧数严格由 data.actor_history_frames 决定，0=仅当前帧。
+  # - 当前训练读取冻结 V-JEPA 的逐帧多视角特征，也可成组切换为 raw RGB。
+  # - visual cache 只能是未融合 proprio/action 的纯 V-JEPA feature。
+  # - stage1_latent_cache.use_windows 必须为 false；intent cache 可以继续使用。
+  # - 此路线绕过 actor visual-action shared encoder、actor Q-Former 和 robot token。
+  actor_conditioning_mode: direct_proprio_current_image
+
+runtime:
+  # 这里只定义本实验独立的产物位置；WandB 和运行目录策略继承自 base。
+  config_path: configs/train/v2_stage2_direct_state_latent_space.yaml
+  output_dir: outputs/v2_stage2_direct_state_latent_space
+  checkpoint_dir: checkpoints/v2_stage2_direct_state_latent_space
+  log_dir: logs/v2_stage2_direct_state_latent_space
+  run_name_prefix: v2_stage2_direct_state_latent_space
+
+model:
+  latent_dit_policy:
+    # direct 路线显式把完整 proprio history 作为 DiT 主序列 token。
+    # 该 history 不经过 Stage-1 action encoder，使用 data.state_statistics_path 独立归一化。
+    proprio_conditioning: history
+
+data:
+  stage1_latent_cache:
+    # window fused latent 不含 direct 路线所需的原始多视角图像条件。
+    # 因此只读取 intent cache，actor visual history 仍从 V-JEPA feature cache 加载。
+    use_windows: false

@@ -1,0 +1,17 @@
+# Training-server-only adapter for the final real-robot Stage2 checkpoint.
+# build_transfer_bundle.py writes a flattened portable equivalent under artifacts/.
+extends: ../../configs/train/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile.yaml
+
+model:
+  actor_visual:
+    feature_source: raw_video
+    repo_path: ../../weights/V-JEPA2.1/vjepa2
+    weights_path: ../../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+
+data:
+  stage2_visual_shards:
+    enabled: false
+
+simulation:
+  deployment:
+    inference_only: true

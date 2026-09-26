@@ -1,0 +1,11 @@
+{
+    "include": ["."],
+    "exclude": ["**/__pycache__", "**/outputs", "**/logs", "**/runs"],
+    "extraPaths": ["/path/to/workspace/Dex"],
+    "typeCheckingMode": "basic",
+    "reportMissingTypeStubs": false,
+    "reportUnknownMemberType": false,
+    "reportUnknownArgumentType": false,
+    "reportUnknownVariableType": false,
+    "reportAny": false,
+}

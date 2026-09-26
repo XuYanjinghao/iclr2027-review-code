@@ -1,0 +1,58 @@
+# D324 真动作语义 Stage-1 正式配置。
+# 独立输出目录用于避免覆盖任何 legacy state-trajectory checkpoint。
+extends: v2_stage1_action_query_vjepa_cached.yaml
+
+runtime:
+  config_path: configs/train/v2_stage1_action_query_true_action_d324.yaml
+  output_dir: outputs/v2_stage1_action_query_true_action_d324
+  checkpoint_dir: checkpoints/v2_stage1_action_query_true_action_d324
+  log_dir: logs/v2_stage1_action_query_true_action_d324
+
+model:
+  intent_encoder:
+    action_encoder:
+      # 保留 10 FPS 帧内动态，每 8 帧压缩为一个时间块；相较 10 FPS / t_patch=4
+      # 将动作 Transformer 的时间 token 数减半。
+      t_patch: 8
+
+data:
+  # 三个来源使用相同的 absolute-D324 接口，但各自保留独立的分位数统计。
+  # prepare_v2_normalizers.py 会按下面三项分别计算，不会把数据混在一起拟合。
+  required_data_schema: null
+  statistics_path: null
+  auto_fit_normalizer: false
+  dataset_paths:
+    - name: EgoDex
+      path: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+      # 临时只训练已有离线特征的短视频。使用严格小于 20 秒，同时排除
+      # 40 个恰好 20 秒但尚无缓存的边界 episode；补齐长视频缓存后删除。
+      max_episode_duration_seconds: 20.0
+      include_max_episode_duration: false
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egodex_absolute_d324_v1.json
+      visual_feature_cache:
+        # 视觉特征包含大量随机读取的小文件，放到 NVMe，原始数据仍保留在 /data。
+        cache_dir: /path/to/workspace/Dex/outputs/vjepa_cache_nvme/EgoDex/vjepa2_1_vitl384_2fps_f64_grid8_fp16
+        # 特征生成后只迁移了动作 schema；视觉内容、相机和采样配置未改变。
+        identity_policy: visual_only
+    - name: EgoVerse
+      path: /data/archive/anonymous/processed_data/EgoVerse_384_semantic20_v1
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egoverse_absolute_d324_v1.json
+      visual_feature_cache:
+        cache_dir: /path/to/workspace/Dex/outputs/vjepa_cache_nvme/EgoVerse/vjepa2_1_vitl384_2fps_f64_grid8_fp16
+        identity_policy: visual_only
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      camera_names: [first_person, wrist_left, wrist_right]
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      visual_feature_cache:
+        cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+        identity_policy: full
+  temporal_sampling:
+    # 显式固定动作目标采样率；视频仍继承 2 FPS / 最多 64 帧的当前策略。
+    action_fps: 10.0
+

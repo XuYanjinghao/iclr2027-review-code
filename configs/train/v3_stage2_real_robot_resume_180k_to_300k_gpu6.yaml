@@ -1,0 +1,18 @@
+# Move the original real-robot Stage-2 120k->300k continuation from GPU0 to
+# GPU6, resuming its latest complete training checkpoint at global_step=180000.
+extends: v3_stage2_real_robot_resume_120k_to_300k_gpu0.yaml
+
+training:
+  init_checkpoint: null
+  resume_checkpoint: checkpoints/v3_stage2_real_robot_resume_120k_to_300k_gpu0/checkpoint_step_180000.pth
+  max_steps: 300000
+  save_at_steps: []
+  device_ids: [0]
+
+runtime:
+  output_dir: outputs/v3_stage2_real_robot_resume_180k_to_300k_gpu6
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_resume_180k_to_300k_gpu6
+  log_dir: logs/v3_stage2_real_robot_resume_180k_to_300k_gpu6
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_real_robot_resume_180k_to_300k_gpu6.yaml
+  run_name_prefix: v3_stage2_real_robot_resume_180k_to_300k_gpu6

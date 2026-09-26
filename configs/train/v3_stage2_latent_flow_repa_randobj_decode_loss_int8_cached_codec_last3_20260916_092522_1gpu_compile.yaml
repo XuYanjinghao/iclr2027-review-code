@@ -1,0 +1,20 @@
+# Single-GPU Stage-2 run for the paired 20260916_092522 action codec.
+# All other settings inherit the frozen 20260911_011757 Stage-2 baseline.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260911_011757.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260916_092522/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260916_092522/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_20260916_092522.pt
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes the selected physical GPU as local device 0.
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260916_092522_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260916_092522_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260916_092522_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260916_092522_1gpu_compile
+  run_name_prefix: v3_stage2_last3_20260916_092522_1gpu_compile

@@ -1,0 +1,67 @@
+extends: v3_stage1_action_representation_cached.yaml
+
+# Human-only V3 Stage-1 training. This config deliberately reads the existing
+# window-level V-JEPA caches in place instead of materializing another ~6 TiB
+# copy as self-contained safetensors record shards.
+data:
+  required_data_schema: null
+  dataset_paths:
+    - name: EgoDex
+      path: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egodex_absolute_d324_v1.json
+    - name: EgoVerse
+      path: /data/archive/anonymous/processed_data/EgoVerse_384_semantic20_v1
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egoverse_absolute_d324_v1.json
+
+  # The cache namespace resolves independently below each dataset root to
+  # .../by_encoder/vjepa_8ff14f3a215d93cd and is strictly identity checked.
+  visual_feature_cache:
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa2_1_vitl384_final_layer_4fps_f4_grid24_fp16
+    format: dense
+    granularity: window
+    missing_policy: error
+    strict_metadata: true
+
+  # Do not duplicate the dense cache into self-contained record shards.
+  sharded_records:
+    enabled: false
+
+  # Thousands of human task parquet files make eager full-dataset preloading
+  # inappropriate. Workers keep only a small bounded local parquet cache.
+  preload_parquet_before_workers: false
+  parquet_cache_size: 2
+  episode_cache_size: 0
+  video_cache_size: 0
+  num_workers: 32
+  max_num_workers: 32
+  # A merged batch contains a ~2.8 GiB visual tensor. CUDA rejects one pinned
+  # host allocation of that size; DataLoader chunk pinning remains enabled.
+  async_batch_pin_memory: false
+  fixed_subset:
+    enabled: true
+    splits: [train]
+    sample_count: 1799680
+    seed: 42
+    index_path: runtime/v3_fixed_subsets/egodex_egoverse_500h_seed42.npy
+
+training:
+  # One cached window is one second. At the calibrated batch_size=1536,
+  # 1,799,680 samples require 1,172 optimizer steps per epoch. Nine epochs are
+  # the minimum whole-epoch schedule strictly above 10,000 steps (10,548).
+  max_samples: 1799680
+  epochs: 9
+  warmup_steps: 100
+  save_every_steps: 1172
+  val_every_steps: 1172
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_human_cached
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_human_cached
+  log_dir: logs/v3_stage1_action_representation_human_cached
+  create_run_subdir: true

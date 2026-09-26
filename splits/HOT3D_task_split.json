@@ -1,0 +1,23 @@
+{
+  "dataset_name": "HOT3D",
+  "total_tasks": 11,
+  "train_tasks": [
+    "task_clip_001851",
+    "task_clip_001857",
+    "task_clip_001854",
+    "task_clip_001855",
+    "task_clip_001858",
+    "task_clip_001853",
+    "task_clip_001849",
+    "task_clip_001850",
+    "task_clip_001859"
+  ],
+  "val_tasks": [
+    "task_clip_001856",
+    "task_clip_001852"
+  ],
+  "train_task_count": 9,
+  "val_task_count": 2,
+  "val_ratio": 0.1,
+  "seed": 42
+}

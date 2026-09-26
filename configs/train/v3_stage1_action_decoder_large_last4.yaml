@@ -1,0 +1,24 @@
+# Decoder-only training for the Large action tower using the final four
+# encoder layers. All non-encoder training settings are inherited unchanged
+# from the previous Large decoder run.
+extends: v3_stage1_action_decoder_large.yaml
+
+experiment:
+  ablation: siglip_only_action_tower_large_decoder_last4
+
+model:
+  v3_encoder:
+    action:
+      layer_aggregation:
+        enabled: true
+        last_k: 4
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+runtime:
+  output_dir: outputs/v3_action_decoder_large_last4
+  checkpoint_dir: checkpoints/v3_action_decoder_large_last4
+  log_dir: logs/v3_action_decoder_large_last4
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder_large_last4

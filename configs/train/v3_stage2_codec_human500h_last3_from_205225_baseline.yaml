@@ -1,0 +1,19 @@
+# K=3 codec comparison against the 20260917_205225 120K run configuration.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last3_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 3
+    encoder_checkpoint: checkpoints/v3_action_decoder_human500h_last3/v3_stage1_action_decoder_human500h_last3_20260924_112331/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_human500h_last3/v3_stage1_action_decoder_human500h_last3_20260924_112331/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_human500h_20260924_112331.pt
+
+runtime:
+  config_path: configs/train/v3_stage2_codec_human500h_last3_from_205225_baseline.yaml
+  output_dir: outputs/v3_stage2_codec_human500h_last3_from_205225_baseline
+  checkpoint_dir: checkpoints/v3_stage2_codec_human500h_last3_from_205225_baseline
+  log_dir: logs/v3_stage2_codec_human500h_last3_from_205225_baseline
+  run_name_prefix: v3_stage2_codec_human500h_last3_from_205225_baseline

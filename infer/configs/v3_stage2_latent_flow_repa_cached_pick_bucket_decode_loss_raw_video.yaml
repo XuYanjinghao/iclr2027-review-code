@@ -1,0 +1,22 @@
+# Online-RGB deployment profile for the decoded-loss V3 latent-flow policy.
+extends: ../../configs/train/v3_stage2_latent_flow_repa_cached_pick_bucket_decode_loss.yaml
+
+model:
+  actor_visual:
+    feature_source: raw_video
+
+data:
+  visual_feature_cache:
+    enabled: false
+
+simulation:
+  runner_mode: v3_stage2
+  visual_mode: rgb
+  rgb_key: model
+  proprio_space: mano_d324
+  action_space: mano_d324
+  inference_profiling:
+    enabled: true
+    warmup: 3
+    log_every: 20
+    window_size: 100

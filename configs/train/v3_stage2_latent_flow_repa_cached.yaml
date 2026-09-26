@@ -1,0 +1,16 @@
+extends: v3_stage2_base.yaml
+
+model:
+  actor_visual:
+    feature_source: dense_cache
+
+data:
+  visual_feature_cache:
+    enabled: true
+    format: dense
+    cache_layout: global
+    cache_dir: ../processed_data_384_fullcamera_d324_state_action_v2/vjepa_features/vjepa2_1_vitl384_actor_3cam_2f_4fps_grid24_fp16
+    cache_namespace: ""
+    granularity: window
+    missing_policy: error
+    strict_metadata: true

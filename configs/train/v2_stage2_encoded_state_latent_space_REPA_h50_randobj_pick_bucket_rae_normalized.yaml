@@ -1,0 +1,30 @@
+# RAE-style latent standardization ablation for the pick_bucket REPA-H50 model.
+# Stage-1 target latents are standardized before flow matching, and every
+# generated latent is transformed back to the Stage-1 scale before decoding.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_rae_normalized.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_rae_normalized
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_rae_normalized
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_rae_normalized
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_rae_normalized
+
+model:
+  latent_normalization:
+    enabled: true
+    # RAE uses fixed position-wise encoder statistics. This file stores mean
+    # and variance with the complete H50 target latent shape [84, 512].
+    statistics_path: dataset/latent_normalizer_v2_stage2_REPA_h50_randobj_pick_bucket_rae.pt
+    eps: 1.0e-5
+
+data:
+  stage1_latent_cache:
+    # Use a clean cache root for this ablation. The older shared cache contains
+    # files produced with two visual-feature fingerprints and must not be mixed.
+    cache_dir: stage1_latent_cache/true_action_d324_v2_h50_spatiotemporal_rae_normalized
+
+training:
+  # This changes the DiT generation space, so it must not resume a checkpoint
+  # trained in the original unstandardized latent space.
+  resume_checkpoint: null

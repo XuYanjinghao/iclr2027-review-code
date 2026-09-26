@@ -1,0 +1,29 @@
+extends: v3_stage1_action_representation_siglip_only_medium.yaml
+
+# Cross the medium action-tower capacity ablation with the validated 1000h
+# scaling subset. Model/training settings are inherited from the medium run;
+# only the deterministic data prefix, 10K horizon, and isolated runtime roots
+# are overridden here.
+data:
+  sharded_records:
+    sources:
+      - root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egodex_1000h_diverse_774shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        expected_dataset_names: [EgoDex]
+      - root: /data/archive/anonymous/v3_stage1_shards/egoverse_hybrid_factorized_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egoverse_1000h_diverse_2743shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_factorized_7a2241355d5de1c5_int8pt_v1
+        expected_dataset_names: [EgoVerse]
+
+training:
+  max_steps: 10000
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_medium_human_1000h_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_medium_human_1000h_sharded
+  log_dir: logs/v3_stage1_action_representation_siglip_only_medium_human_1000h_sharded

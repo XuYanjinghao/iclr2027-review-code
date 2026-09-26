@@ -1,0 +1,21 @@
+# Single-GPU Stage-2 run paired with the 20260920_135839 action codec.
+# Keep the checkpoint_step_120000 baseline configuration unchanged except for
+# the paired encoder/decoder asset. The one-click pipeline resolves a new,
+# encoder-bound latent-statistics path automatically.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260920_135839/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260920_135839/v3_action_representation_with_decoder.pth
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes the selected physical GPU as local device 0.
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260920_135839_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260920_135839_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260920_135839_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260920_135839_1gpu_compile
+  run_name_prefix: v3_stage2_codec_20260920_135839_1gpu_compile

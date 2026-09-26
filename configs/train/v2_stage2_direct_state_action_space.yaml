@@ -1,0 +1,33 @@
+# DexterousMapping v2 Stage-2 实验：Direct State Action Space
+#
+# 本实验只在 direct-state 路线的基础上将动作块生成空间改为 action space：
+# - actor proprio 仍以归一化 D324 直接进入 DiT，不经过 actor action encoder；
+# - future action chunk 也直接在归一化 absolute D324 空间做 flow matching；
+# - 不构造 future fused latent，也不经过 Stage-1 action decoder；
+# - flow loss 是动作空间生成器的主监督，必须保留；decoder 相关 loss 置零。
+
+extends: v2_stage2_direct_state_latent_space.yaml
+
+runtime:
+  # 产物与 latent-space 基线分目录保存，避免消融 checkpoint 被相互覆盖。
+  config_path: configs/train/v2_stage2_direct_state_action_space.yaml
+  output_dir: outputs/v2_stage2_direct_state_action_space
+  checkpoint_dir: checkpoints/v2_stage2_direct_state_action_space
+  log_dir: logs/v2_stage2_direct_state_action_space
+  run_name_prefix: v2_stage2_direct_state_action_space
+
+model:
+  action_generator:
+    # “原始动作空间”保留 D324 动作语义，但仍使用数据集 quantile normalization，
+    # 避免各 DoF 数值尺度差异破坏 flow matching 的训练稳定性。
+    predict_space: normalized_action
+
+data:
+  # 动作空间 flow 不再需要 future visual 来构造 target fused latent。
+  load_target_visual: false
+
+training:
+  loss_weights:
+    # 不再存在 latent -> action decoder 路径，避免重复计算同一 action MSE。
+    # flow、平滑和手腕辅助项均继承 direct latent 基线，只有 decode 权重发生变化。
+    decode: 0

@@ -1,0 +1,110 @@
+# v2 Stage-2 tiny train 配置
+#
+# 用途：
+# 1. 在长训前用极小 Stage-2 组合跑通新版 latent policy 训练链路。
+# 2. 检查 Stage-1 checkpoint 加载、V-JEPA cache、action normalizer、loss 和 checkpoint 保存。
+# 3. 通过限制任务数和训练步数，让模型能在少量数据上快速检查训练链路。
+
+common:
+  seed: 42              # 随机种子，保证 tiny 样本选择和训练更可复现
+  device: cuda          # 训练设备：auto / cuda / cpu
+  sample_mode: first    # tiny 子集选择方式：first 取前 N 个，random 随机取 N 个
+  tasks_per_dataset: 1  # 每个 dataset root 取前几个任务；<=0 表示不覆盖 task_filter
+  task_filter: null     # 若手动指定，如 [task_xxx]，则只使用这些任务，不再自动按 tasks_per_dataset 选择
+
+wandb:
+  enabled: true        # 是否记录到 WandB
+  project: dexterous-tiny-overfit  # WandB project 名称
+  run_name_prefix: tiny_v2_stage2  # WandB run 名称前缀
+  mode: online          # WandB 模式：online / offline / disabled
+
+stage2:
+  config_path: configs/train/v2_stage2_latent_policy.yaml  # 基础 Stage-2 正式训练配置
+  output_dir: outputs/tinytrain/v2_stage2_latent      # resolved 配置和运行信息输出目录
+  checkpoint_dir: checkpoints/tinytrain/v2_stage2_latent  # tiny checkpoint 保存目录
+  log_dir: logs/tinytrain/v2_stage2_latent            # 终端日志目录
+
+  # 若只想在 tiny 配置里改 dataset root，可取消注释并替换为你要 overfit 的单个数据集。
+  # dataset_groups_override:
+  #   - name: TinyOneRoot
+  #     robot_id: human
+  #     dataset_paths:
+  #       - ../processed_data/YourDataset
+
+  # steps 表示本次 tiny train 要新增的 optimizer steps。
+  # 若设置 resume_checkpoint，脚本会自动把 max_steps 改成 checkpoint_step + steps。
+  steps: 50000                     # tiny 训练新增 optimizer step 数
+  epochs: null                  # 留空时脚本按 steps 自动估计足够的 epoch 数
+  batch_size: 8                  # sequence_packing 的目标 padding 预算；先贴近正式 v2 配置
+  gradient_accumulation_steps: 1  # 梯度累积步数；tiny 默认 1，便于观察 loss
+  lr: null                      # 留空时沿用基础配置 training.base_lr
+  save_freq: 0                   # 按 epoch 保存频率；0 表示只保存 final checkpoint，避免 tiny 长跑写出大量 checkpoint
+  progress_leave: false          # tiny epoch 很短，不保留每个 epoch 的进度条历史，减少终端/日志 IO 等待
+  enable_warmup: false          # tiny train 通常不需要 warmup
+  warmup_steps: 0               # warmup step 数
+  lr_schedule: constant         # 学习率策略；tiny 默认固定学习率
+  loss_weights:
+    # 这些值会覆盖基础 configs/train/v2_stage2_latent_policy.yaml 中同名 loss 权重。
+    flow: 1.0                   # latent flow / clean latent MSE 权重
+    decode: 1.0                 # decoded action 对齐真实动作的权重
+    sample_decode: 1.0          # 从纯噪声采样路径解码动作的监督权重
+    smooth: 0.01                # 完整 decoded action 时间平滑权重
+    wrist_pos: 0.1              # 两只手腕 xyz 位置辅助 loss 权重
+    wrist_z: 0.2                # 两只手腕 z 方向位置辅助 loss 权重；可重点调这个
+    wrist_rot: 0.05             # 两只手腕旋转辅助 loss 权重
+    wrist_smooth: 0.01          # 两只手腕位置速度平滑权重
+
+  # 严格 overfit 需要 actor_stride > 0，使 actor_start_idx 在组合生成时固定。
+  # 50 等于当前 pred_horizon，表示按不重叠动作块固定采样；设为 1 可改成逐帧固定滑窗。
+  actor_stride: 50
+
+  # tiny train 仍限制固定组合，但按长度打包，避免长 episode padding 出现显存峰值。
+  sequence_packing:
+    enabled: true               # 是否启用长度打包；Stage-2 完整 episode 长度差异大，建议开启
+  accumulation_mixing:
+    enabled: false              # 是否启用梯度累积内样本重排；tiny 默认关闭
+
+  augmentation:
+    enabled: false              # tiny overfit 禁用随机增强，避免同一组合的输入分布漂移
+
+  max_train_combinations: 64     # 限制展开后的训练组合数；不设会按 task 内所有 episode 两两展开
+  max_val_combinations: 16       # 限制展开后的验证组合数，避免启动阶段额外扫描/预取过多数据
+  repeat_train_combinations: 8   # 每个 epoch 内重复同一批 tiny 组合，减少频繁跨 epoch 的等待
+
+  num_workers: 2                # tiny 吞吐模式先用 2；若 profiler 仍显示 data_wait 高，再手动加到 4
+  val_num_workers: 0            # 验证同样先禁用多进程，避免 worker 清理阶段误判为服务器崩溃
+  persistent_workers: true      # tiny 每个 epoch 很短，训练 worker 常驻可避免反复 spawn 和缓存失效
+  prefetch_factor: 2            # 每个训练 worker 预取 batch 数；比长训默认更克制
+  val_prefetch_factor: 1        # 验证预取保持保守，避免验证阶段制造 IO 峰值
+  multiprocessing_context: spawn # num_workers > 0 时使用 CUDA-safe 启动方式，避免 CUDA 初始化后 fork
+  video_decode_threads: 1       # 每个 worker 的底层解码线程数；总并发约为 num_workers * 该值
+  video_cache_size: 0           # tiny 使用离线 V-JEPA 特征时不需要视频帧缓存，避免每个 worker 复制大数组
+  episode_cache_size: 8         # 小热缓存：避免反复 torch.load 同一批 V-JEPA 特征，同时不回到长训的大缓存
+  parquet_cache_size: 1         # 仅保留极小 parquet 缓存，避免 spawn worker 回到默认大缓存
+  pin_memory: false             # tiny 调试先关闭锁页内存，规避 pin_memory 线程 CUDA invalid argument
+  preload_to_memory: false      # 是否预加载数据到内存；tiny 数据小但默认保持真实链路
+  synthetic: false              # true 时使用随机张量 smoke，不访问真实数据
+
+  step_profiler:
+    enabled: true               # 打印 data_wait/H2D/forward/backward，定位 GPU 利用率低到底卡在哪里
+    profile_freq: 20            # 每 20 个 raw micro step 打一次轻量 profile
+    warmup_steps: 5
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+
+  # 从 v2 Stage-1 checkpoint 初始化共享编码器/decoder。
+  # 留空时沿用 configs/train/v2_stage2_latent_policy.yaml 中 training.stage2.stage1_checkpoint。
+  stage1_checkpoint_override: null
+
+  # 只加载 v2 Stage-2 模型权重，不恢复 optimizer/scheduler/global_step。
+  init_checkpoint: null
+
+  # 完整断点续训，恢复 optimizer/scheduler/global_step。
+  # tiny 脚本会把 steps 解释成“在该 checkpoint 基础上再训练多少步”。
+  resume_checkpoint: null
+
+  validation:
+    val_every_steps: 500          # >0 时每 N 个 optimizer steps 验证一次
+    val_every_epochs: 0         # >0 时每 N 个 epoch 验证一次；两个都为 0 则只做 final val
+    val_max_batches: 1          # tiny 验证只抽少量 batch，避免验证阶段再次制造 IO 峰值

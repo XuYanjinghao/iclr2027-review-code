@@ -1,0 +1,34 @@
+# Single-GPU Stage-2 run paired with the 20260921_011139 Medium action codec.
+# All Stage-2 settings match the checkpoint_step_120000 baseline. Only the
+# paired codec paths and encoder-architecture fields differ.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    # Medium preserves the public [T=30, D=512] latent contract while using a
+    # 10-layer, 640-wide temporal tower and a final 640-to-512 projection.
+    encoder_depth: 10
+    encoder_checkpoint: checkpoints/v3_action_decoder_medium/v3_stage1_action_decoder_medium_20260921_011139/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_medium/v3_stage1_action_decoder_medium_20260921_011139/v3_action_representation_with_decoder.pth
+    action_encoder:
+      action_dim: 324
+      horizon: 30
+      embed_dim: 512
+      transformer_dim: 640
+      part_embed_dim: 32
+      depth: 10
+      num_heads: 10
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes the selected physical GPU as local device 0.
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_20260921_011139_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_20260921_011139_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_20260921_011139_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_20260921_011139_1gpu_compile
+  run_name_prefix: v3_stage2_codec_medium_20260921_011139_1gpu_compile

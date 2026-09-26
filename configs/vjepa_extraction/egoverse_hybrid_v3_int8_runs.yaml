@@ -1,0 +1,42 @@
+dataset_root: /data/archive/anonymous/processed_data/EgoVerse_human_hybrid_384_video_v1
+manifest: /data/archive/anonymous/processed_data/EgoVerse_human_hybrid_384_video_v1/video_only_conversion_manifest.jsonl
+output_root: /data/archive/anonymous/v3_stage1_cache/egoverse_hybrid_v3_dense_int8pt_v1
+staging_root: /path/to/workspace/Dex/runtime/vjepa_int8_run_buffer/egoverse_hybrid_v3_dense_int8pt_v1
+max_staged_runs: 360
+max_in_memory_runs: 8
+
+model:
+  type: vjepa2_1
+  feature_source: raw_video
+  repo_path: ../weights/V-JEPA2.1/vjepa2
+  weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+  checkpoint_key: ema_encoder
+  image_size: 384
+  patch_size: 16
+  tubelet_size: 2
+  max_frames_per_forward: 4
+  strict_load: true
+  layer_aggregation:
+    enabled: false
+
+temporal_sampling:
+  enabled: true
+  mode: video_action_target_fps
+  video_fps: 4.0
+  action_fps: 30.0
+  max_video_frames: 4
+  window_action_frames: 30
+  window_duration_seconds: 1.0
+  random_window: false
+  enumerate_windows: true
+  window_stride: 30
+  source_fps_fallback: 30.0
+
+records_per_run: 1024
+batch_size: 512
+decode_batch_size: 32
+decode_workers: 12
+prefetch_factor: 2
+decode_threads: 1
+min_free_gb: 100
+device: cuda

@@ -1,0 +1,54 @@
+# EgoDex action-only conversion reusing the completed five-part video tree.
+datasets: [EgoDex]
+
+paths:
+  input_base_dir: /data/archive/anonymous
+  output_base_dir: /data/archive/anonymous/processed_data
+  input_path:
+    EgoDex: /data/archive/anonymous/egodex
+  output_path:
+    # Reuse the already completed video tree in place. The directory name is
+    # historical; new task metadata explicitly declares camera-v4/canonical.
+    EgoDex: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+
+common:
+  resolution: 384
+  fps: 30.0
+  # Task-level workers own disjoint output directories. The 256-thread host is
+  # lightly loaded; start at 32 single-threaded workers and tune from measured
+  # CPU/storage throughput.
+  num_workers: 32
+  parallel_mode: task
+  resume: true
+  dry_run: false
+  skip_on_error: false
+  apply_camera_alignment: false
+  apply_augmentation: false
+
+egodex:
+  # All five parts already have committed videos in the shared manifest.
+  parts: [part1, part2, part3, part4, part5]
+  convert_videos: false
+  convert_actions: true
+  video_manifest_name: video_only_conversion_manifest.jsonl
+  # Existing MANO parquet/meta are moved (not deleted) to _legacy_mano_v3.
+  archive_legacy_actions: true
+  # Explicit selection prevents unrelated future source directories from being
+  # added implicitly. Pairing/signatures are checked for every selected part.
+  require_all_parts: false
+  shard_max_frames: 250000
+  shard_max_episodes: 512
+  validation_percent: 1
+  split_seed: 42
+  confidence_threshold: 0.05
+  min_valid_joints: 12
+  max_canonical_fk_rmse_m: 0.02
+  max_rotation_jump_degrees: 90.0
+  canonical_smoothing_window: 5
+  video_crf: 18
+  video_preset: medium
+  video_gop: 30
+  # Source video checksums are unnecessary here because videos are reused
+  # read-only; avoiding them saves substantial disk I/O.
+  checksum_sources: false
+  min_free_gb: 100

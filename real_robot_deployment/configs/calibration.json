@@ -1,0 +1,40 @@
+{
+  "calibration_id": "real_robot_kuka_dexhand_202609_v1",
+  "scene_model": {
+    "path": "assets/Environment/scene.xml",
+    "sha256": "7b4df810b018ddda62d5eaf7387c55fd994705d47674deb54f5cb626ce98f5ce",
+    "included_xml_sha256": {
+      "assets/Environment/kuka_iiwa_14/iiwa14_stick.xml": "9acd49bacf7324612f905e39edda0cad3b3c0977150775ccdf7d0f9310f93254",
+      "assets/Environment/kuka_iiwa_14/iiwa14_left.xml": "50f3d239b7c2c55aee896b28e39e58170e538169bc60469ca066cd59f924c19f"
+    },
+    "world_frame": "mujoco_world",
+    "right_arm_joints": ["joint1", "joint2", "joint3", "joint4", "joint5", "joint6", "joint7"],
+    "left_arm_joints": ["left_joint1", "left_joint2", "left_joint3", "left_joint4", "left_joint5", "left_joint6", "left_joint7"],
+    "right_eef_site": "eef",
+    "left_eef_site": "left_eef",
+    "fk_validation": "logged EEF positions agree with this model; converter rechecks every episode"
+  },
+  "canonical_hand_order": ["left", "right"],
+  "physical_pairing": {
+    "left_d162": {"arm": "right_iiwa", "hand": "left_dex"},
+    "right_d162": {"arm": "left_iiwa", "hand": "right_dex"}
+  },
+  "dexhand": {
+    "source_12_order": ["th_rot", "th_mcp", "th_dip", "ff_spr", "ff_mcp", "ff_dip", "mf_mcp", "mf_dip", "rf_mcp", "rf_dip", "lf_mcp", "lf_dip"],
+    "d324_finger_order": ["index", "middle", "pinky", "ring", "thumb"],
+    "left_mount_rpy_deg": [0.0, 0.0, 90.0],
+    "right_mount_delta_rpy_deg": [0.0, 0.0, -30.0]
+  },
+  "cameras": {
+    "first_person": {"source": "third_person", "model": "Intel RealSense L515", "serial": "f1420146", "resolution": [960, 540]},
+    "wrist_left": {"source": "left_hand_right_iiwa", "model": "Intel RealSense D405", "serial": "352122273716", "resolution": [640, 480]},
+    "wrist_right": {"source": "right_hand_left_iiwa", "model": "Intel RealSense D405", "serial": "352122272382", "resolution": [640, 480]}
+  },
+  "third_person_camera_from_world": {
+    "status": "missing_physical_extrinsic",
+    "rotation_3x3": null,
+    "translation_m": null,
+    "required_for_stage2_world_d324": false,
+    "camera_frame_conversion_gate": "camera-frame conversion must fail until a measured transform is supplied"
+  }
+}

@@ -1,0 +1,21 @@
+# Raw-video deployment profile for the native44 Stage-1 latent V2 policy.
+extends:
+  - ../../configs/train/dexjoco_dp_native44_observation_latent_v2_repa.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+simulation:
+  runner_mode: v2_stage2
+  visual_mode: rgb
+  rgb_key: model
+  policy_variant: native_observation_latent_dit
+  proprio_space: dexjoco_native_raw46
+  action_space: dexjoco_native_raw44
+  # This model's PI-VJP pass takes about 0.5 s on the evaluation GPU. H30 RTC
+  # therefore runs generation at 20 Hz while the simulator controller stays at
+  # 30 Hz; D324 profiles without this key retain the batch-level policy rate.
+  rtc_policy_hz: 20
+
+inference:
+  # Keep PI-VJP RTC within the 30 Hz H30 scheduling window. Training and the
+  # default D324 deployment profiles retain their original 10 solver steps.
+  num_inference_steps: 5

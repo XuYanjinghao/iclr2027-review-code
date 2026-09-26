@@ -1,0 +1,380 @@
+# DexterousMapping v2 Stage-2 主配置
+#
+# 本文件维护所有 Stage-2 实验共用的配置：运行环境、Action-Query Stage-1 兼容模型图、
+# 数据集与缓存、优化器、checkpoint/validation 频率和 Stage-1 初始化。
+#
+# 子配置只声明相对父配置真正新增或变化的实验变量，例如：
+# - experiment.actor_conditioning_mode
+# - model.latent_dit_policy.proprio_conditioning
+# - data.stage1_latent_cache.use_windows 等路线特有的数据流开关
+# - action-space / REPA 等消融新增的模型与损失项
+
+experiment:
+  method: v2_latent_action
+  stage: stage2_latent_policy
+
+runtime:
+  # 每次启动在 output/checkpoint/log 根目录下创建带时间戳的独立运行目录。
+  create_run_subdir: true
+  # 所有正式 Stage-2 实验默认记录到同一个 WandB project；子配置只需修改 run 前缀。
+  use_wandb: true
+  wandb_project: dexterous-v2-stage2
+  wandb_run_name: null
+
+common:
+  # 默认 target action 是双手 MANO-D324；v2 action decoder 统一输出该维度。
+  action_dim: 324
+  # 真实动作预测 chunk 长度；具体实验需要保证 policy token 语义与其匹配。
+  pred_horizon: 50
+  # 输入分辨率必须与 V-JEPA checkpoint 和 feature cache 元数据一致。
+  image_size: 384
+
+model:
+  # 与 Action-Query Stage-1 checkpoint 及其缓存严格对齐的共用模型图。
+  # 子配置不应重复整张模型图；只有结构或数据流实际变化时才覆盖对应叶子字段。
+  vision_dim: 1024
+  intent_encoder:
+    # intent、actor window 和 target window 共用同一套 Stage-1 编码结构。
+    structure: vjepa2_action_query
+    dim: 512
+    visual_encoder:
+      type: vjepa2_1
+      # 训练默认直接读取离线 V-JEPA feature；在线 RGB 推理配置会覆盖为 raw_video。
+      feature_source: precomputed
+      repo_path: ../weights/V-JEPA2.1/vjepa2
+      model_config_path: ../weights/V-JEPA2.1/ViT-L16/pretrain-256px-16f.yaml
+      weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+      allow_missing_weights: false
+      freeze_backbone: true
+      image_size: 384
+      patch_size: 16
+      tubelet_size: 2
+      max_frames_per_forward: 64
+      frames_per_forward_stride: 0
+      checkpoint_key: ema_encoder
+      strict_load: true
+      layer_aggregation:
+        # 聚合最后 7 层特征，保持与生成现有 feature cache 时的设置一致。
+        enabled: true
+        last_k: 7
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+      output_dim: 1024
+      visual_token_pooling:
+        # 每个相机、每个时间步池化为 8x8 空间 token，控制后续注意力长度。
+        enabled: true
+        spatial_grid: 8
+        mode: adaptive_avg
+        temporal_stride: 1
+      dropout: 0.1
+    action_encoder:
+      # Stage-1 使用真实双手 D324 action 作为 query/scaffold；Stage-2 需保留该结构
+      # 才能严格加载 encoder checkpoint，并构造 intent/target fused latent。
+      type: transformer_mae
+      action_space: human_mano
+      action_dim: 324
+      dim: 512
+      depth: 8
+      num_heads: 8
+      # 必须与当前 Stage-1 true-action checkpoint 的 tokenizer 一致。
+      t_patch: 8
+      mask_scaffold_enabled: true
+      support_bimanual: true
+      dropout: 0.1
+    fusion:
+      # action query 对视觉 token 做交叉注意力，输出可供 decoder/DiT 使用的 fused latent。
+      type: action_query_cross_attention
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+
+  action_decoder:
+    # latent-space 路线把 DiT 生成的 future fused latent 解码为 HxD324 动作块。
+    # action-space 消融会绕过该模块，但仍继承其结构以兼容 Stage-1 checkpoint。
+    type: unified_self_attention_action_decoder
+    horizon: 50
+    max_horizon: 4096
+    action_dim: 324
+    decoder_dim: 512
+    depth: 5
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+
+  visual_feature_decoder:
+    # Stage-2 不训练视觉预测，保留形状用于严格加载 Stage-1 checkpoint。
+    target_dim: 1024
+    decoder_dim: 512
+    attention_type: cross_attention
+    depth: 4
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+    max_temporal_tokens: 256
+    max_patch_tokens: 1024
+
+  actor_condition_encoder:
+    # direct 路线保留该模块以兼容 checkpoint；encoded 路线用其 robot embedding。
+    visual_dim: 1024
+    dim: 512
+    proprio_dim: 324
+    robot_ids: [dexhand]
+  condition_adapters:
+    intent_qformer:
+      # 把可变长 intent episode latent 压缩为固定 256 个条件 token。
+      enabled: true
+      num_queries: 256
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+    actor_qformer:
+      # encoded 路线把 actor window 压缩为 64 个 token，并追加 1 个 robot token；
+      # direct 路线绕过该分支，但保留参数图以兼容 checkpoint。
+      enabled: true
+      num_queries: 64
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+      append_robot_token: true
+
+  latent_dit_policy:
+    # proprio_conditioning 由路线子配置声明：direct=history，encoded=null。
+    # policy_tokens=auto 在 latent 路线解析为 fused latent token 数，在 action 路线
+    # 解析为 common.pred_horizon。
+    dim: 1024
+    depth: 14
+    heads: 16
+    policy_tokens: auto
+    intent_cond_len: 256
+    actor_cond_len: 65
+    dtype: float32
+
+  flow_matching:
+    # prediction=x 直接回归 clean target；验证/推理时从高斯噪声积分到目标样本。
+    num_inference_steps: 10
+    x0_sigma: 1.0
+    prediction: x
+    t_eps: 0.05
+    time_shift:
+      # effective_dim=auto 根据实际生成空间计算维度，避免各子配置重复填写。
+      enabled: true
+      base_dim: 4096
+      effective_dim: auto
+      max_alpha: 5.66
+      apply_to: noise
+
+data:
+  # 训练前会检查 state/action 均为新版真实 D324 schema，避免误读旧版伪 action。
+  required_data_schema: d324_state_action_v2
+  # 必须与所加载 Stage-1 checkpoint 的多相机槽位一致。
+  camera_names: [first_person, wrist_left, wrist_right]
+
+  # Stage-2 以单个数据集路径为组合边界：每个 dataset root 内部按同一任务交叉组合。
+  dataset_groups:
+    # 可按数据集单独选择任务：
+    # - name: H2O
+    #   robot_id: human
+    #   task_filter: [task_grasp_cube, task_pour_water]
+    #   dataset_paths:
+    #     - ../processed_data/H2O
+    #
+    # 同一个 group 有多个 root 时，也可以给每个 root 单独写任务白名单：
+    # - name: DexJoCo-DexHand
+    #   robot_id: dexhand
+    #   dataset_paths:
+    #     - path: ../processed_data_384_fullcamera/DexJoCo-Datasets-LeRobot-converted
+    #       task_filter: [bimanual_assembly, hammer_nail]
+    - name: DexJoCo-DexHand-v2
+      robot_id: dexhand
+      task_filter: [click_mouse, fold_glasses, hammer_nail, pick_bucket, pinch_tongs, water_plant]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+
+  # Actor 滑窗采样步长：0 表示每条执行 episode 随机取一个起始帧；
+  # N 表示按步长 N 展开为多个固定动作块。
+  actor_stride: 2
+  # 使用紧凑 tuple 保存组合，避免百万级 Python 对象和 worker 传递成本。
+  compact_combinations: true
+  # Dataset 初始化阶段不打乱；sampler/DataLoader 仍负责训练期 shuffle。
+  shuffle_combinations: false
+  # 同一数据集内同一任务才交叉组合，避免跨数据集同名 task 被错误混合。
+  task_match_key: dataset_task_id
+  # Stage-2 使用全部 episode 训练，不再划分验证集。
+  val_ratio: 0.0
+
+  # v2 Stage-2 当前使用 absolute D324 target；统计文件必须与该表示匹配。
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+  # action 与 state 使用独立统计量；direct 路线的 proprio 必须读取 state 统计文件。
+  # Stage-2 共享并冻结 Stage-1 action encoder/decoder，因此 action 归一化必须与
+  # Stage-1 checkpoint 中记录的 DexJoCo 统计完全一致；不能按 Stage-2 的任务子集重拟合。
+  statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  state_statistics_path: dataset/state_normalizer_d324_v2.json
+  # statistics_path: dataset\action_normalizer_absolute_quantile.json
+  # state_statistics_path: dataset\action_normalizer_absolute_quantile.json
+  sparse_sample_rate: 8
+  temporal_sampling:
+    # 视觉按 2 FPS 取样，动作目标仍保持 20 FPS；两者由数据集按时间戳对齐。
+    enabled: true
+    mode: video_action_target_fps
+    video_fps: 2.0
+    action_fps: 20.0
+    max_video_frames: 64
+    source_fps_fallback: 30.0
+
+  sequence_packing:
+    # Stage-2 保持每个 intent/actor/target 组合为独立 batch 行，只按 intent
+    # 完整 episode 的采样后长度估计 padding 成本。
+    enabled: false
+    sampler: padded_budget_pack
+    bucket_size_multiplier: 50
+    max_length_ratio: 1.5
+  accumulation_mixing:
+    # 对 microbatch 顺序重排，使一个 optimizer step 尽量混合长短样本和来源。
+    enabled: true
+    length_bins: 2
+    balance_keys: [dataset_name, task_id, pair_type]
+    candidate_pool: 16
+
+  future_wrist_target_mode: absolute
+  # 限制统计计算采样量，避免首次生成 normalizer 时遍历全部超大数据集。
+  normalizer_max_samples: 200000
+
+  # Stage-2 各路线共用相同的视觉窗口、V-JEPA feature cache 和 intent latent cache。
+  # actor_history_frames=N 表示使用前 N 帧加当前帧；1 即两个相邻视觉时间步。
+  actor_history_frames: 1
+  # target fused latent 使用的视觉帧数，需与 Stage-1 window cache 生成设置一致。
+  target_visual_frames: 2
+  # latent 路线需要 target visual 构造监督；action-space 子配置会显式关闭。
+  load_target_visual: true
+  visual_feature_cache:
+    # dataset_root 布局让每个数据集自行携带 cache，避免不同数据源重名冲突。
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  stage1_latent_cache:
+    # intent cache 对所有路线生效；window cache 是否使用由 actor 路线决定。
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: stage1_latent_cache/true_action_d324_v2
+    missing_policy: error
+    use_intent: true
+    # encoded 路线直接使用 window fused latent；direct 路线在子配置中关闭。
+    use_windows: true
+
+  # 默认按 direct 路线的实测吞吐设置；encoded 路线仅覆盖其不同的 worker 参数。
+  num_workers: 16
+  prefetch_factor: 3
+  # Linux/WSL 训练使用 fork，减少大型 Dataset 元数据在 worker 间的重复序列化。
+  multiprocessing_context: fork
+  # 多 worker 的 pinned-memory 队列会额外占用不可换页内存。
+  pin_memory: false
+  persistent_workers: true
+  val_num_workers: 16
+  val_persistent_workers: false
+  val_prefetch_factor: 1
+  drop_last: true
+  length_bucket:
+    # 旧版固定 batch 长度分桶；sequence packing 开启时由 padded_budget_pack 替代。
+    enabled: false
+    bucket_size_multiplier: 50
+  video_cache_size: 0
+  episode_cache_size: 4
+  parquet_cache_size: 8
+  video_decode_threads: 1
+  mixing:
+    # 每个 actor window 每 epoch 训练一次；intent 在同任务不同 episode 中在线随机采样。
+    pair_mode: actor_window_random_intent
+  synthetic:
+    # true 表示统一入口直接用随机张量跑通 Stage-2 latent flow smoke。
+    enabled: false
+    batch_size: 2
+    action_steps: 32
+    visual_steps: 4
+    num_patches: 8
+
+training:
+  # sequence_packing 开启时，batch_size 表示 microbatch 的目标 padding 预算单位。
+  batch_size: 32
+  gradient_accumulation_steps: 1
+  # Stage-2 训练日程统一按 optimizer steps 计算；不再由 epochs 控制停止。
+  max_steps: 160000
+
+  # 普通 checkpoint 与 EMA checkpoint 均按 optimizer steps 保存。
+  save_every_unit: steps
+  save_every: 10000
+  # 旧字段 save_freq 保留兼容；这里显式关闭按 epoch 保存。
+  save_freq: 0
+  ema:
+    enabled: true
+    update_after_step: 0
+    inv_gamma: 1.0
+    power: 0.75
+    min_value: 0.0
+    max_value: 0.9999
+    save_every_unit: steps
+    save_every: 10000
+  validation_enabled: false
+  val_every_unit: steps
+  val_every: 0
+  val_max_batches: 50
+
+  # 用于定位 GPU 空窗：data_wait/h2d/callback 分别对应供数、传输和回调开销。
+  step_profiler:
+    enabled: true
+    profile_freq: 200
+    warmup_steps: 0
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+  # 验证时从纯噪声积分并解码动作；0 可关闭额外采样开销。
+  rollout_eval_steps: 0
+
+  # AdamW 与学习率调度默认值；具体模型实验可以局部覆盖。
+  base_lr: 1.0e-4
+  initial_lr: 2.0e-6
+  weight_decay: 0.05
+  grad_clip: 1.0
+  enable_warmup: true
+  warmup_unit: steps
+  # 总训练步数的 1%：30000 * 0.01 = 300 optimizer steps。
+  warmup: 300
+  lr_schedule: cosine
+  min_lr: 5.0e-6
+  # Flow Matching 时间采样分布；flow 的 prediction/time shift 由模型实验声明。
+  t_sampling: logit_normal
+  t_logit_mean: 0.0
+  t_logit_std: 1.0
+
+  # latent-space 路线共用的监督项；具体消融只覆盖发生变化的权重。
+  loss_weights:
+    # flow 是生成目标的主损失；latent 路线同时通过 action decoder 提供动作监督。
+    flow: 1.0
+    decode: 1.0
+    # 默认不在训练中额外执行完整 ODE sampling 后的 decode loss，避免显著增加开销。
+    sample_decode: 0
+    # 动作平滑与手腕几何项在 latent/action 两条生成空间中均作为辅助监督使用。
+    smooth: 0.01
+    wrist_pos: 0.5
+    wrist_z: 0
+    wrist_rot: 0.5
+    wrist_smooth: 0.01
+
+  # 完整恢复 Stage-2 训练状态；命令行 --resume 优先级最高。
+  resume_checkpoint: null
+  stage2:
+    # Stage-2 加载的 Stage-1 checkpoint 必须与实验文件中的 encoder 结构严格一致。
+    # 当前默认是 Action-Query Stage-1；Shared-Query 实验必须覆盖此路径和模型结构。
+    stage1_checkpoint: checkpoints/v2_stage1_action_query_true_action_d324/v2_stage1_action_query_true_action_d324_20260808_064901/ema_checkpoint_epoch_80.pth
+    # 默认冻结 Stage-1 encoder 主体，只训练 Stage-2 policy/condition 分支。
+    freeze_stage1: true
+    train_decoder_last_layers: false
+    decoder_train_last_n_layers: 1
+
+device: auto
+seed: 42

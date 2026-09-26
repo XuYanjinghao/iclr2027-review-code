@@ -1,0 +1,198 @@
+# D324 action-block Stage-1 encoder with compact action-only reconstruction.
+#
+# Contract:
+#   action input:        30 consecutive D324 controls at 30 Hz
+#   decoder target:      left[0:99] + right[0:99] = 198 dimensions
+#   video input:         4 frames from the same one-second window
+#   generated latent:    48 tokens x 128 dimensions
+#
+# The V-JEPA -> action-query cross-attention structure remains the same as the
+# original Stage-1 model.  A learned 512 -> 128 bottleneck is applied only after
+# fusion, so the representation used by Stage-2 is compact without shrinking
+# the internal visual/action reasoning width.
+
+extends: v2_stage1_action_query.yaml
+
+runtime:
+  config_path: configs/train/v2_stage1_action_block_native44.yaml
+  output_dir: outputs/v2_stage1_action_block_native44
+  checkpoint_dir: checkpoints/v2_stage1_action_block_native44
+  log_dir: logs/v2_stage1_action_block_native44
+
+common:
+  action_dim: 324
+  pred_horizon: 30
+
+model:
+  intent_encoder:
+    dim: 512
+    visual_encoder:
+      feature_source: precomputed
+      camera_names: [first_person, wrist_left, wrist_right]
+      max_cameras: 3
+      max_frames_per_forward: 4
+      visual_token_pooling:
+        spatial_grid: 8
+    action_encoder:
+      # Match v2_stage1_action_query_true_action_d324.yaml: the full D324 packet
+      # is split into 12 anatomical hand parts and 8-frame temporal blocks.
+      action_space: human_mano
+      action_dim: 324
+      dim: 512
+      t_patch: 2
+      support_bimanual: true
+      mask_scaffold_enabled: true
+
+  latent_bottleneck:
+    enabled: true
+    output_dim: 128
+    pre_norm: true
+    post_norm: false
+
+  action_decoder:
+    horizon: 30
+    max_horizon: 30
+    action_dim: 198
+    target_layout: bimanual_prefix
+    source_hand_dim: 162
+    output_hand_dim: 99
+    decoder_dim: 512
+
+  condition_adapters:
+    intent_qformer:
+      enabled: true
+      num_queries: 48
+      depth: 2
+      num_heads: 8
+
+  latent_dit_policy:
+    policy_tokens: auto
+    intent_cond_len: 48
+    action_position_encoding: factorized_temporal_rope_group_embedding
+
+data:
+  dataset_variant: human_lerobot
+  required_data_schema: null
+  dataset_paths:
+    - name: EgoDex
+      path: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+      max_episode_duration_seconds: 20.0
+      include_max_episode_duration: false
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egodex_absolute_d324_v1.json
+      visual_feature_cache:
+        cache_dir: /path/to/workspace/Dex/outputs/vjepa_cache_nvme/action_block_native44/EgoDex
+        identity_policy: visual_only
+    - name: EgoVerse
+      path: /data/archive/anonymous/processed_data/EgoVerse_384_semantic20_v1
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egoverse_absolute_d324_v1.json
+      visual_feature_cache:
+        cache_dir: /path/to/workspace/Dex/outputs/vjepa_cache_nvme/action_block_native44/EgoVerse
+        identity_policy: visual_only
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      camera_names: [first_person, wrist_left, wrist_right]
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      visual_feature_cache:
+        identity_policy: visual_only
+  camera_names: [first_person, wrist_left, wrist_right]
+  n_obs_steps: 30
+  sparse_sample_rate: 1
+  max_episode_frames: 0
+  random_crop_long_episodes: false
+  # More workers duplicate the large expanded window routing table and caused
+  # severe first-batch contention; 16 workers is the measured stable point.
+  num_workers: 32
+  worker_intraop_threads: 4
+  # Offline V-JEPA precompute uses one prefetched batch per worker.  With
+  # batch_size=128 this overlaps decode with GPU inference without queuing
+  # dozens of multi-gigabyte batches in /dev/shm.
+  precompute_prefetch_factor: 1
+  # V-JEPA precompute walks windows in task order, so each worker only needs the
+  # current task shard. EgoDex/EgoVerse shards are much larger than DexJoCo's:
+  # retaining 11 per worker grew all 16 workers to 31-34 GiB RSS and exhausted
+  # the 503 GiB host. A one-shard LRU preserves sequential reuse while bounding
+  # host memory without reducing worker parallelism or the GPU batch size.
+  parquet_cache_size: 1
+  # Enumerated windows are visited once per shuffled epoch, so a tiny
+  # window-keyed episode LRU has effectively no hits and only duplicates batch
+  # tensors in every worker.
+  episode_cache_size: 0
+  temporal_sampling:
+    enabled: true
+    mode: video_action_target_fps
+    video_fps: 4.0
+    action_fps: 30.0
+    max_video_frames: 4
+    source_fps_fallback: 30.0
+    window_action_frames: 30
+    random_window: false
+    enumerate_windows: true
+    window_stride: 30
+  visual_feature_cache:
+    enabled: true
+    granularity: window
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_4fps_h30_stride30_grid8
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  sequence_packing:
+    enabled: false
+  accumulation_mixing:
+    enabled: false
+  length_bucket:
+    enabled: false
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+  # Each source reuses the already generated absolute-D324 statistics above.
+  statistics_path: null
+  auto_fit_normalizer: false
+  synthetic:
+    enabled: false
+    batch_size: 2
+    action_steps: 30
+    visual_steps: 4
+    num_patches: 8
+
+training:
+  resume_checkpoint: null
+  batch_size: 256
+  gradient_accumulation_steps: 1
+  save_every_unit: steps
+  save_every: 10000
+  ema:
+    save_every_unit: steps
+    save_every: 10000
+  alignment_monitor:
+    enabled: true
+  stage1_reconstruction_mask_schedule:
+    unit: batch
+    mode: quota_shuffle
+    window_steps: 100
+    probabilities:
+      partial: 0.40
+      clean: 0.10
+      video_only: 0.50
+    mask_ratios:
+      partial: 0.9
+      clean: 0.0
+      video_only: 1.0
+  loss_weights:
+    action_rec: 1.0
+    action_velocity: 0.0
+    global_alignment: 0.05
+    vam: 0.0
+    flow: 0.0
+    decode: 0.0
+  stage1:
+    decoder_latent_noise:
+      enabled: true
+      mode: relative_norm
+      std: 0.05
+      detach_scale: true

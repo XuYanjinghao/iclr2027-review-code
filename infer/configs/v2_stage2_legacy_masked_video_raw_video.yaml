@@ -1,0 +1,19 @@
+# Raw-video deployment profile for legacy Stage-2 checkpoints trained before
+# configs/train/v2_stage2_latent_policy.yaml became an alias of the direct-state route.
+#
+# The checkpoint-embedded config remains authoritative for the full model graph.
+# These fields only identify the checkpoint route so runtime compatibility checks
+# can reject genuinely incompatible checkpoints without rejecting the legacy one.
+
+extends: _v2_stage2_raw_video_override.yaml
+
+experiment:
+  actor_conditioning_mode: encoded_actor
+
+model:
+  intent_encoder:
+    structure: vjepa2_masked_video
+  latent_dit_policy:
+    proprio_conditioning: null
+  action_generator:
+    predict_space: latent

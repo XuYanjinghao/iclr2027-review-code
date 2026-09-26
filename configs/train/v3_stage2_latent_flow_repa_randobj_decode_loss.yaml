@@ -1,0 +1,80 @@
+# All-task DexJoCo rand_obj V3 Stage-2 training with online V-JEPA features
+# and V2-style decoded action supervision.
+extends: v3_stage2_latent_flow_repa.yaml
+
+model:
+  latent_codec:
+    # Keep all-task moments separate from stale base and single-task artifacts.
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all.pt
+
+data:
+  # The frozen Stage-1 codec is mathematically bound to this action coordinate
+  # system. The randobj-only candidate differs and requires retraining the codec.
+  statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  state_statistics_path: dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json
+  normalizer_max_samples: 200000
+  index_build_workers: 11
+  normalizer_read_workers: 11
+  # Keep CPU decoding ahead of the GPU without retaining eight complete
+  # pinned B64 raw-video batches at once.
+  train_loader_batch_size: 8
+  num_workers: 32
+  prefetch_factor: 2
+  async_batch_prefetch: true
+  async_batch_pin_memory: true
+  async_batch_prefetch_depth: 2
+  temporal_sampling:
+    # Slide the one-second/F30 action target by one native 30-FPS frame.
+    window_stride: 1
+  dataset_paths:
+    # Keep the canonical dataset name because the frozen encoder/decoder
+    # checkpoint stores its per-dataset normalizer metadata under "DexJoCo".
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      task_filter:
+        - click_mouse
+        - fold_glasses
+        - hammer_nail
+        - pick_bucket
+        - pinch_tongs
+        - water_plant
+        - bimanual_assembly
+        - bimanual_hanoi
+        - bimanual_microwave_cook
+        - bimanual_photograph
+        - bimanual_unlock_ipad
+      source_kind_filter: [randobj]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json
+      checkpoint_bound_action_normalizer: true
+
+training:
+  # B64 halves the online three-camera V-JEPA/DiT peak versus the inherited
+  # B128 while preserving every camera, frame, token, and loss term.
+  batch_size: 64
+  gradient_accumulation_steps: 1
+  step_profiler:
+    enabled: true
+    profile_freq: 10
+    warmup_steps: 3
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+  loss_weights:
+    flow: 1.0
+    repa: 0.5
+    smooth: 0.01
+    # Recover the predicted clean latent, decode it with the frozen Stage-1
+    # decoder, and supervise the normalized D198 bimanual-prefix action target.
+    decode: 1.0
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss
+  run_name_prefix: v3_stage2_latent_flow_repa_randobj_decode_loss
+
+wandb:
+  run_name: null

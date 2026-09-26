@@ -1,0 +1,13 @@
+# Single-task REPA-H50 pick_bucket using the 20260806 Stage-1 epoch-500 EMA weights.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_stage1_e500.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_stage1_e500
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_stage1_e500
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_stage1_e500
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_stage1_e500
+
+training:
+  stage2:
+    stage1_checkpoint: checkpoints/v2_stage1_action_query_true_action_d324/v2_stage1_action_query_true_action_d324_20260806_171037/ema_checkpoint_epoch_500.pth

@@ -1,0 +1,54 @@
+# 使用离线 V-JEPA 特征缓存的高容量 Shared-Query Stage-1 配置。
+# 该文件用于旧高容量方案与消融；默认 Action-Query 训练使用
+# configs/train/v2_stage1_action_query_vjepa_cached.yaml。
+#
+# 这个文件是 configs/train/v2_stage1_pretrain.yaml 的轻量覆盖配置：
+# - 主配置保留 raw_video 路线，可用于在线抽 V-JEPA 特征，也可作为离线预计算的 source_config。
+# - 本配置切到 precomputed 路线，训练时直接读取 scripts/precompute_vjepa_features.py
+#   预先写好的 V-JEPA 特征缓存。
+# - 缓存读取和模型 visual feature_source 必须一起切换，避免模型期望缓存特征、
+#   但 DataLoader 仍返回原始视频。
+
+extends: v2_stage1_pretrain.yaml
+
+runtime:
+  # 仅用于日志/人工检查当前实际启动的是 cached 配置；train.py 仍以命令行 --config 为准。
+  config_path: configs/train/v2_stage1_pretrain_vjepa_cached.yaml
+  # 这三个路径不是功能必需项；删除后会继承主配置中的 runtime 路径。
+  # 但建议保留独立目录，避免 raw-video 训练和 cached 训练的输出、checkpoint、日志互相覆盖或混淆。
+  output_dir: outputs/v2_stage1_vjepa_cached
+  checkpoint_dir: checkpoints/v2_stage1_vjepa_cached
+  log_dir: logs/v2_stage1_vjepa_cached
+
+model:
+  intent_encoder:
+    visual_encoder:
+      # 读取 DataLoader 提供的 [B,V,T_token,P,D] 离线特征，不再在线调用 V-JEPA backbone。
+      # 该值需要和 data.visual_feature_cache.enabled=true 配套使用。
+      feature_source: precomputed
+
+data:
+  visual_feature_cache:
+    # 开启后，数据集会从每个 dataset root 下读取 V-JEPA 特征缓存，
+    # 而不是返回原始视频帧给模型在线编码。
+    enabled: true
+    # dataset_root 表示缓存放在各数据集根目录下，例如：
+    # ../processed_data_384_fullcamera/vjepa_feature_cache_2fps/pooled/<source_dataset_slug>/episode_000000.pt
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_2fps
+    # pooled 对应预计算时的 feature_formats: [pooled]，通常形状为 [V,T_token,144,1024]。
+    # 这里的 144 来自主配置 visual_token_pooling.spatial_grid=12。
+    format: pooled
+    # 缓存缺失时直接报错，防止静默退回 raw_video 后显存和训练行为发生变化。
+    missing_policy: error
+    # 校验缓存 metadata，确保缓存特征和当前采样/视觉编码配置匹配。
+    strict_metadata: true
+  sequence_packing:
+    # cached padding baseline：显式保留 padded_budget_pack，避免继承关系造成误读。
+    enabled: true
+    sampler: padded_budget_pack
+    bucket_size_multiplier: 50
+    max_length_ratio: 1.5
+  accumulation_mixing:
+    # cached padding 训练默认启用：让每个梯度累积窗口尽量混合短/长 microbatch 和不同 dataset/task。
+    enabled: true

@@ -1,0 +1,17 @@
+{
+  "dataset_name": "H2O",
+  "total_tasks": 5,
+  "train_tasks": [
+    "task_action13",
+    "task_action16",
+    "task_action30",
+    "task_action08"
+  ],
+  "val_tasks": [
+    "task_action27"
+  ],
+  "train_task_count": 4,
+  "val_task_count": 1,
+  "val_ratio": 0.1,
+  "seed": 42
+}

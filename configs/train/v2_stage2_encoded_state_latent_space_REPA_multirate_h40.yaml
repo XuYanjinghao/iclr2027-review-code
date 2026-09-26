@@ -1,0 +1,84 @@
+# REPA encoded-state latent policy with role-specific temporal sampling.
+# Intent/Actor preserve the Stage-1 2 FPS : 10 FPS encoder topology, while
+# the generated target/noise block uses the same 1:5 visual/action ratio at
+# 6 FPS : 30 FPS over 40 actions (about 1.33 seconds).
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_multirate_h40.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_multirate_h40
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_multirate_h40
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_multirate_h40
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_multirate_h40
+
+common:
+  pred_horizon: 40
+
+model:
+  action_decoder:
+    horizon: 40
+
+data:
+  dataset_groups:
+    - name: DexJoCo-DexHand-v2-randobj-pick-bucket-multirate
+      robot_id: dexhand
+      task_filter: [pick_bucket]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+
+  # The one-click launcher prepares independent action/state quantiles in each
+  # selected task's meta directory, and all three Stage-2 roles load those files.
+  task_normalizer:
+    enabled: true
+    action_filename: action_normalizer_absolute_d324_v1.json
+    state_filename: state_normalizer_absolute_d324_v1.json
+    max_samples: 200000
+
+  # The deployment/target action timeline is 30 Hz. Branch-specific encoder
+  # inputs below override this global timeline where required.
+  temporal_sampling:
+    video_fps: 6.0
+    action_fps: 30.0
+    max_video_frames: 192
+
+  role_temporal_sampling:
+    intent:
+      enabled: true
+      mode: video_action_target_fps
+      video_fps: 2.0
+      action_fps: 10.0
+      max_video_frames: 64
+      source_fps_fallback: 30.0
+    actor:
+      enabled: true
+      mode: video_action_target_fps
+      video_fps: 2.0
+      action_fps: 10.0
+      max_video_frames: 64
+      source_fps_fallback: 30.0
+    target:
+      enabled: true
+      mode: video_action_target_fps
+      video_fps: 6.0
+      action_fps: 30.0
+      max_video_frames: 192
+      source_fps_fallback: 30.0
+
+  # Nine preceding states plus the current state = ten Actor action frames.
+  actor_history_frames: 9
+  # Eight raw target frames become four temporal V-JEPA tokens with tubelet=2.
+  target_visual_frames: 8
+  target_visual_selection: adjacent_vjepa_raw_frames
+
+  role_visual_feature_cache:
+    intent:
+      cache_dir: vjepa_feature_cache_2fps_8x8_action10fps
+    actor:
+      cache_dir: vjepa_feature_cache_2fps_8x8_action10fps
+    target:
+      cache_dir: vjepa_feature_cache_6fps_8x8_action30fps
+
+  stage1_latent_cache:
+    cache_dir: stage1_latent_cache/true_action_d324_v2_h40_multirate_per_task_norm
+    window_semantics_signature: actor_2fps10hz_1s_target_6fps30hz_h40_per_task_norm_v1

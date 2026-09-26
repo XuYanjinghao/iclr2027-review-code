@@ -1,0 +1,22 @@
+# Single-task REPA-H50 training on DexJoCo rand_obj: pick_bucket.
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket
+
+data:
+  actor_stride: 1
+  dataset_groups:
+    - name: DexJoCo-DexHand-v2-randobj-pick-bucket
+      robot_id: dexhand
+      task_filter: [pick_bucket]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+
+training:
+  resume_checkpoint: null

@@ -1,0 +1,35 @@
+# Single-GPU Stage-2 ablation for the Medium K=3 action codec.
+# All non-codec Stage-2 settings inherit the frozen 120K baseline.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last3_layer_sum_mean_v2
+    encoder_depth: 10
+    extraction:
+      mode: last_k_mean
+      last_k: 3
+    encoder_checkpoint: checkpoints/v3_action_decoder_medium_last3/v3_stage1_action_decoder_medium_last3_20260922_154809/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_medium_last3/v3_stage1_action_decoder_medium_last3_20260922_154809/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_medium_last3_20260922_154809.pt
+    action_encoder:
+      action_dim: 324
+      horizon: 30
+      embed_dim: 512
+      transformer_dim: 640
+      part_embed_dim: 32
+      depth: 10
+      num_heads: 10
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+
+training:
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_last3_20260922_154809_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_last3_20260922_154809_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_last3_20260922_154809_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_medium_last3_20260922_154809_1gpu_compile
+  run_name_prefix: v3_stage2_codec_medium_last3_20260922_154809_1gpu_compile

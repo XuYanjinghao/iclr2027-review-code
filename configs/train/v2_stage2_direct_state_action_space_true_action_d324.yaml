@@ -1,0 +1,13 @@
+# 与 latent 路线共享同一 action[t:t+H] GT/mask 的 normalized D324 action-space 消融。
+#
+# 数据集、D324 schema、normalizer 以及 action-space 生成设置均沿继承链获得。
+# 本文件只建立独立实验产物目录，避免重复写入父配置已经统一维护的 data 字段。
+extends: v2_stage2_direct_state_action_space.yaml
+
+runtime:
+  # 保留 true_action_d324 命名，便于和两条 latent-space 基线并行比较。
+  config_path: configs/train/v2_stage2_direct_state_action_space_true_action_d324.yaml
+  output_dir: outputs/v2_stage2_direct_state_action_space_true_action_d324
+  checkpoint_dir: checkpoints/v2_stage2_direct_state_action_space_true_action_d324
+  log_dir: logs/v2_stage2_direct_state_action_space_true_action_d324
+  run_name_prefix: v2_stage2_direct_state_action_space_true_action_d324

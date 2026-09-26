@@ -1,0 +1,31 @@
+# Isolated reproduction of DexJoCo's published Diffusion Policy execution
+# protocol. Existing batch configs and scheduler modes are unchanged.
+checkpoint_path:
+  - checkpoints/dexjoco_dp_t_native44/dexjoco_dp_t_native44_20260813_201916/checkpoint_step_70000.pth
+max_parallel_checkpoints: 1
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+policy_config: infer/configs/dexjoco_dp_t_native44_official_dp.yaml
+config_set: rand_obj
+tasks: [pick_bucket]
+runs_per_task: 50
+seed: 0
+return_horizon: 1
+execution_mode: official_dp
+controller_hz: 30
+policy_hz: 30
+official_dp_replan_ratio: 0.5
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+# Disable synchronous encoding for protocol-faithful timing. Record a separate
+# diagnostic run if videos are needed.
+record_video: false
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux
+batch_name: ''

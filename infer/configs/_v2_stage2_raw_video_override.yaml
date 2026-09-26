@@ -1,0 +1,35 @@
+# Shared DexJoCo Windows inference overrides.
+# Combine this file with one Stage-2 training config; the training config selects
+# the model graph, while this overlay replaces offline feature/cache inputs with
+# online RGB encoding for closed-loop simulation.
+
+simulation:
+  runner_mode: v2_stage2
+  visual_mode: rgb
+  rgb_key: model
+
+model:
+  intent_encoder:
+    visual_encoder:
+      feature_source: raw_video
+      repo_path: ../weights/V-JEPA2.1/vjepa2
+      model_config_path: ../weights/V-JEPA2.1/ViT-L16/pretrain-256px-16f.yaml
+      weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+      checkpoint_key: ema_encoder
+      image_size: 384
+      patch_size: 16
+      tubelet_size: 2
+      max_frames_per_forward: 64
+      frames_per_forward_stride: 0
+      freeze_backbone: true
+
+data:
+  visual_feature_cache:
+    enabled: false
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  stage1_latent_cache:
+    enabled: false

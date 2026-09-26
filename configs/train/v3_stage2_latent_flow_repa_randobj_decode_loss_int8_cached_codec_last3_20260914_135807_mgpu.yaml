@@ -1,0 +1,7 @@
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135807.yaml
+
+training:
+  # Multi-GPU DataParallel is incompatible with torch.compile in this trainer.
+  torch_compile:
+    enabled: false
+

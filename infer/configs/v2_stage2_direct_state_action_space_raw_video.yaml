@@ -1,0 +1,4 @@
+# DexJoCo deployment profile for direct-proprio normalized-action flow.
+extends:
+  - ../../configs/train/v2_stage2_direct_state_action_space.yaml
+  - _v2_stage2_raw_video_override.yaml

@@ -1,0 +1,83 @@
+# DexJoCo formal evaluation protocol.
+# Each checkpoint must retain its checkpoint-embedded training config and
+# normalization provenance. Command-line --checkpoint-path can still override
+# this list when evaluating a different run.
+checkpoint_path:
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_20260907_172658/checkpoint_step_120000.pth
+# Limit checkpoint-level parallelism; the current file selects one checkpoint.
+max_parallel_checkpoints: 2
+# Physical GPU used by the selected checkpoint worker.
+gpu_ids: [1]
+# Spread task workers across the selected physical GPUs.
+evaluation_gpu_ids: [1, 2, 3]
+evaluation_cpu_affinity:
+  0: 0-23,48-71
+  1: 24-47,72-95
+  2: 24-47,72-95
+  3: 24-47,72-95
+# Run task evaluations concurrently. Runtime latency is optimized in the
+# inference path instead of changing the requested evaluation parallelism.
+max_parallel_evaluations: 9
+# GPU 1 is attached to NUMA node 1 on this host. Keep simulator image
+# preparation and CUDA host transfers on the GPU-local socket.
+cpu_affinity: 24-47,72-95
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+# Only deployment-time visual I/O is overridden by this profile. Model graph,
+# action/state normalizer paths, latent statistics, and frozen codec checkpoint
+# paths remain authoritative from each checkpoint's embedded training config.
+policy_config: infer/configs/v3_stage2_latent_flow_repa_randobj_decode_loss_raw_video.yaml
+config_set: rand_obj
+
+# Refuse to evaluate if any training-bound asset has been replaced in place.
+# The checkpoint/runtime additionally validate semantic normalizer fingerprints,
+# latent-contract metadata, encoder-state SHA, and model-state compatibility.
+required_asset_sha256:
+  dataset/action_normalizer_dexjoco_absolute_d324_v1.json: 69ba0cdf03c5c166dae3b1887011892ac58ba5db909458e59fabb5f9c746d070
+  dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json: 9ca8cfec64856851320cbb3caa6d97805f1f29d0572bfb0108a424f9b5d656a4
+  runtime/v3_latent_stats/v3_action_latent_stats_k2_randobj_all.pt: a19bb021fe77aaee0acc8b12be50740acd54f621f8a4c6a3148e88bc53c196f9
+  ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt: 7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6
+
+# Evaluate every task present in this joint checkpoint, in this explicit order.
+tasks:
+  - click_mouse
+  - fold_glasses
+  - hammer_nail
+  - pick_bucket
+  - pinch_tongs
+  - water_plant
+  - bimanual_assembly
+  - bimanual_hanoi
+  - bimanual_microwave_cook
+  - bimanual_photograph
+  - bimanual_unlock_ipad
+
+# Two-seed continuation using the same checkpoint and evaluation protocol.
+test_mode: standard
+seeds: [1, 2]
+runs_per_seed: 50
+
+return_horizon: 0
+execution_mode: strict_rtc
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 12
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 40
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+
+# This two-seed success-rate run does not retain evaluation videos.
+record_video: false
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux_formal_seeds_1_2
+batch_name: ''

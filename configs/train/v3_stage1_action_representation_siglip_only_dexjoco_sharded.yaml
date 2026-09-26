@@ -1,0 +1,25 @@
+extends: v3_stage1_action_representation_siglip_only.yaml
+
+# Dataset-source ablation for the 2026-09-06 SigLIP-only Stage-1 run.
+# Model, optimizer, scheduler, batch, step budget, loss, and sampler settings
+# are inherited unchanged; the training source is restricted to all compatible
+# DexJoCo records compacted on the local NVMe SSD. Direct reads deliberately
+# bypass the large HDD-oriented staging cache.
+data:
+  sharded_records:
+    expected_dataset_names: [DexJoCo]
+    read_ahead: false
+    staging_dir: null
+    staging_copy_command: null
+    sources:
+      - root: runtime/v3_compact_shards/dexjoco_only_int8pt_v1
+        split: train
+        index_path: runtime/v3_compact_shards/dexjoco_only_int8pt_v1/index.parquet
+        allow_index_subset: false
+        expected_cache_identity: v3_compact_subset_4ed45bf38bc35527_int8pt_v1
+        expected_dataset_names: [DexJoCo]
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_dexjoco_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_dexjoco_sharded
+  log_dir: logs/v3_stage1_action_representation_siglip_only_dexjoco_sharded

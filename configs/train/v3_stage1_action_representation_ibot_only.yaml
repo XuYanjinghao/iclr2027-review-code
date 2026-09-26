@@ -1,0 +1,22 @@
+extends: v3_stage1_action_representation_all_human_factorized.yaml
+
+experiment:
+  ablation: ibot_only
+
+data:
+  # iBOT is action-only: skip video decoding, V-JEPA loading, and host-to-device
+  # visual transfers while retaining the same action windows as the full run.
+  load_visual: false
+
+training:
+  # Keep batch size, sample budget, optimizer, and schedule matched to the full
+  # experiment so that the pretraining objective remains the only variable.
+  max_steps: 21714
+  loss_weights:
+    siglip: 0.0
+    ibot: 1.0
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_ibot_only
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_ibot_only
+  log_dir: logs/v3_stage1_action_representation_ibot_only

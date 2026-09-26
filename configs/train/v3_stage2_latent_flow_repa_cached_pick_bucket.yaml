@@ -1,0 +1,36 @@
+# Single-task V3 Stage-2 latent-flow training with offline dense V-JEPA cache.
+extends: v3_stage2_latent_flow_repa_cached.yaml
+
+model:
+  actor_visual:
+    camera_names: [first_person, wrist_right]
+    num_cameras: 2
+  latent_codec:
+    # Keep single-task latent moments isolated from the multi-task experiment.
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_pick_bucket.pt
+
+data:
+  camera_names: [first_person, wrist_right]
+  state_statistics_path: dataset/state_normalizer_dexjoco_pick_bucket_d324_v2.json
+  temporal_sampling:
+    # Slide the one-second/F30 action target by one native 30-FPS frame.
+    # Adjacent training windows therefore overlap by 29 frames.
+    window_stride: 1
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      task_filter: [pick_bucket]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_dexjoco_pick_bucket_d324_v2.json
+      checkpoint_bound_action_normalizer: true
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_cached_pick_bucket.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_cached_pick_bucket
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_cached_pick_bucket
+  log_dir: logs/v3_stage2_latent_flow_repa_cached_pick_bucket
+  run_name_prefix: v3_stage2_latent_flow_repa_cached_pick_bucket
+
+wandb:
+  run_name: null

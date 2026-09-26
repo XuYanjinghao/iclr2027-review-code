@@ -1,0 +1,20 @@
+# V3 Stage-2 INT8 cached training with the paired K=3 codec exported at 20260914_135816.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135816/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135816/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_20260914_135816.pt
+
+training:
+  # CUDA_VISIBLE_DEVICES=3,4 makes these local IDs map to physical GPUs 3-4.
+  device_ids: [0, 1]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816
+  run_name_prefix: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816
+

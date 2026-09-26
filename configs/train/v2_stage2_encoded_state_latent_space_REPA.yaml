@@ -1,0 +1,42 @@
+# Encoded State -> Latent Space 的 REPA 基准，使用 50 帧动作块训练。
+# 基准包含已验证的时空语义修复：factorized action 位置编码、两帧因果 actor visual，
+# 以及沿 V-JEPA token 轴选取相邻 target visual。
+extends: v2_stage2_encoded_state_latent_space_true_action_d324.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50
+
+model:
+  latent_dit_policy:
+    # 开启中间层 representation alignment head；关闭时不创建任何 REPA 参数。
+    enable_repa: true
+    # 14 层主干的第 4 个 block 后预测 clean fused latent（约等于 RAEv2 的 8/28 深度比例）。
+    repa_layer_depth: 4
+    # ActionTokenizer 为 group-major 顺序；RoPE 编码时间片，
+    # 12 个左右手解剖组由独立的可学习 embedding 区分。
+    action_position_encoding: factorized_temporal_rope_group_embedding
+
+data:
+  # Stage-1 window latent 仅使用两张因果原图在线经过冻结 V-JEPA2.1；
+  # Intent/target 继续读取全 episode V-JEPA cache。
+  actor_visual_precompute: online_vjepa_two_frames
+  # 不再把动作帧 linspace 二次映射到 tubelet；直接取 token k 与 k+1。
+  target_visual_selection: adjacent_vjepa_tokens
+  stage1_latent_cache:
+    # H50 window token 数与 H16 不同，使用独立缓存目录。
+    cache_dir: stage1_latent_cache/true_action_d324_v2_h50_spatiotemporal
+    required_window_cache_version: 3
+    window_semantics_signature: causal_two_frame_vjepa_target_adjacent_v1
+
+training:
+  # 延长基准训练，以验证更长训练日程是否进一步提升效果。
+  max_steps: 120000
+  # 上层当前指向 H16 checkpoint；H50 基准必须从头训练。
+  resume_checkpoint: null
+  loss_weights:
+    # REPA 是辅助对齐损失，主 flow/decode 与 encoded 基线保持不变。
+    repa: 0.5

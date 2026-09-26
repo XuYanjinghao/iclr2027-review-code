@@ -1,0 +1,20 @@
+# Resume the from-scratch task-ID + 384x384 padded real-robot run after
+# checkpoint_step_160000.pth failed to write. The last verified full checkpoint
+# is step 150000; keep the 10k checkpoint cadence through step 300000.
+extends: v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0.yaml
+
+training:
+  init_checkpoint: null
+  resume_checkpoint: checkpoints/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0/checkpoint_step_150000.pth
+  max_steps: 300000
+  save_every_steps: 10000
+  save_at_steps: []
+  device_ids: [0]
+
+runtime:
+  output_dir: outputs/v3_stage2_real_robot_taskid_pad_scratch_resume_150k_to_300k_gpu0
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0
+  log_dir: logs/v3_stage2_real_robot_taskid_pad_scratch_resume_150k_to_300k_gpu0
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_real_robot_taskid_pad_scratch_resume_150k_to_300k_gpu0.yaml
+  run_name_prefix: v3_stage2_real_robot_taskid_pad_scratch_resume_150k_to_300k_gpu0

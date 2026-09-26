@@ -1,0 +1,13 @@
+source_config: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss.yaml
+output_root: /data/archive/anonymous/v3_stage2_cache/dexjoco_randobj_all_vjepa_int8pt_v1
+
+# Direct V-JEPA -> per-token symmetric INT8. No full FP16 cache is written.
+records_per_shard: 512
+batch_size: 128
+decode_batch_size: 8
+decode_workers: 24
+prefetch_factor: 2
+decode_threads: 1
+min_free_gb: 100
+device: cuda
+

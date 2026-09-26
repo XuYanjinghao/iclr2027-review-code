@@ -1,0 +1,25 @@
+# 原 H16 REPA 时空语义修复消融入口。
+# 已验证的模型与数据改动继承自 REPA 基准；本文件保留 H16 动作块及独立产物路径。
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16
+
+common:
+  pred_horizon: 16
+
+model:
+  action_decoder:
+    horizon: 16
+
+data:
+  stage1_latent_cache:
+    cache_dir: stage1_latent_cache/true_action_d324_v2_h16_spatiotemporal_ablation
+
+training:
+  # 保留原 H16 实验的恢复入口。
+  resume_checkpoint: checkpoints/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16/v2_stage2_encoded_state_latent_space_REPA_spatiotemporal_ablation_h16_20260721_212935/checkpoint_step_16000.pth

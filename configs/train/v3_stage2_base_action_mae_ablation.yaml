@@ -1,0 +1,25 @@
+# Stage-2 ablation against v3_stage2_base.yaml.  All policy/data/optimizer
+# settings are inherited; only the frozen action codec and output locations
+# differ.
+extends: v3_stage2_base.yaml
+
+experiment:
+  ablation: action_mae_encoder
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last3_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 3
+    encoder_checkpoint: checkpoints/v3_action_mae_production_decoder/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_mae_production_decoder/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_mae_latent_stats_k3.pt
+
+runtime:
+  config_path: configs/train/v3_stage2_base_action_mae_ablation.yaml
+  output_dir: outputs/v3_stage2_base_action_mae_ablation
+  checkpoint_dir: checkpoints/v3_stage2_base_action_mae_ablation
+  log_dir: logs/v3_stage2_base_action_mae_ablation
+  create_run_subdir: true
+  run_name_prefix: v3_stage2_base_action_mae_ablation

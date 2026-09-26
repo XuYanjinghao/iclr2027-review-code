@@ -1,0 +1,33 @@
+# Set checkpoint_path after training configs/train/dexjoco_dp_t_native44.yaml.
+checkpoint_path:
+  - checkpoints/dexjoco_dp_t_native44/REPLACE_WITH_RUN/checkpoint_step_160000.pth
+max_parallel_checkpoints: 1
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+policy_config: infer/configs/dexjoco_dp_t_native44.yaml
+config_set: rand_obj
+tasks: [pick_bucket]
+runs_per_task: 10
+seed: 0
+return_horizon: 1
+execution_mode: strict_scheduler
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 8
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 20
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+record_video: true
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux
+batch_name: ''

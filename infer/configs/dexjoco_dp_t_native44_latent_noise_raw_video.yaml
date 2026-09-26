@@ -1,0 +1,13 @@
+# Raw-video deployment profile for the V2 latent generator conditioned on the
+# original DexJoCo DP two-camera/raw46 observation history.
+extends:
+  - ../../configs/train/dexjoco_dp_t_native44_latent_noise.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+simulation:
+  runner_mode: v2_stage2
+  visual_mode: rgb
+  rgb_key: model
+  policy_variant: native_observation_latent_dit
+  proprio_space: dexjoco_native_raw46
+  action_space: mano_d324

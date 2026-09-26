@@ -1,0 +1,18 @@
+# Raw-video deployment profile for the REPA H50 fixed-intent-branch ablation.
+# The training config keeps actor_window_fixed_intent authoritative, while the
+# shared override switches offline visual/cache inputs to online RGB encoding.
+extends:
+  - ../../configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+guidance:
+  ig:
+    scale: 1.0
+    t_min: 0.0
+    t_max: 0.9
+
+# This training run predates the expanded normalizer fingerprint schema. These
+# snapshots are the exact stats committed when the checkpoint was trained.
+data:
+  statistics_path: dataset/action_normalizer_d324_v2_checkpoint_20260722.json
+  state_statistics_path: dataset/state_normalizer_d324_v2_checkpoint_20260722.json

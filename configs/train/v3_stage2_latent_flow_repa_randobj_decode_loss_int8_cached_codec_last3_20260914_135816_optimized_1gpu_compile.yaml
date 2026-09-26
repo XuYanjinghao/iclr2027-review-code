@@ -1,0 +1,17 @@
+# Optimized continuation on the NUMA-isolated GPU 0: avoid DataParallel overhead
+# and retain the repository's torch.compile fast path.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135816/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135816/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_20260914_135816.pt
+
+training:
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135816_optimized_1gpu_compile.yaml
+  run_name_prefix: v3_stage2_last3_135816_optimized_1gpu_compile
+

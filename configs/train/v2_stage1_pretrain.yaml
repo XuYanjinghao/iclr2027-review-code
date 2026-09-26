@@ -1,0 +1,59 @@
+# DexterousMapping v2 Stage-1 Shared-Query 消融配置
+# 目标：训练 V-JEPA masked-video + source-balanced shared-query 编码器。
+#
+# 本文件只维护 Shared-Query 结构和专属 loss；通用 Stage-1 参数继承自
+# v2_stage1_base.yaml。当前 Action-Query 主线使用 v2_stage1_action_query.yaml。
+#
+# 结构摘要：
+#   intent_encoder.structure: vjepa2_masked_video
+#   fusion.type: source_balanced_shared_query
+#   fusion.num_shared_queries: 512
+#   visual_token_pooling.spatial_grid: 12
+#   training.loss_weights.visual_pred: 0.6
+#
+# 启动：python -m train.train --config configs/train/v2_stage1_pretrain.yaml
+
+extends: v2_stage1_base.yaml
+
+runtime:
+  config_path: configs/train/v2_stage1_pretrain.yaml
+  output_dir: outputs/v2_stage1_vjepa_shared625
+  checkpoint_dir: checkpoints/v2_stage1_vjepa_shared625
+  log_dir: logs/v2_stage1_vjepa_shared625
+
+model:
+  intent_encoder:
+    # masked-video 会同时执行视频 feature mask、动作 token mask 和视觉 feature 预测。
+    structure: vjepa2_masked_video
+    visual_encoder:
+      # 24x24 V-JEPA patch 池化为 12x12，保留比 Action-Query 更高的空间分辨率。
+      visual_token_pooling:
+        spatial_grid: 12
+    fusion:
+      # 固定数量共享 query 分别汇聚视觉/动作来源后再平衡融合。
+      type: source_balanced_shared_query
+      num_shared_queries: 512
+      depth: 3
+  latent_dit_policy:
+    # Shared-Query 的 Stage-2 policy token 数必须与共享 query 数一致。
+    policy_tokens: 512
+
+data:
+  dataset_paths:
+    - ../processed_data_384_fullcamera/DexJoCo-Datasets-LeRobot-converted
+  visual_feature_cache:
+    cache_dir: vjepa_feature_cache_2fps
+  temporal_sampling:
+    mode: video_4fps_action_native
+    video_fps: 2.0
+
+training:
+  gradient_accumulation_steps: 2
+  save_freq: 1
+  val_every: 1
+  warmup_steps: 100
+  loss_weights:
+    # masked V-JEPA feature reconstruction。
+    visual_pred: 0.6
+    smooth: 0.01
+    latent_balance: 0.01

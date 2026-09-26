@@ -1,0 +1,18 @@
+# Per-task Stage-2 base paired with the frozen 20260917_205225 action codec.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260917_205225/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260917_205225/v3_action_representation_with_decoder.pth
+
+training:
+  device_ids: [0]
+  save_every_steps: 5000
+
+runtime:
+  output_dir: outputs/v3_stage2_per_task_codec_20260917_205225
+  checkpoint_dir: checkpoints/v3_stage2_per_task_codec_20260917_205225
+  log_dir: logs/v3_stage2_per_task_codec_20260917_205225
+  run_name_prefix: v3_stage2_per_task_codec_20260917_205225
+

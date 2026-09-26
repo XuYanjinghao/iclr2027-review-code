@@ -1,0 +1,84 @@
+# Native DexJoCo DP-T with the denoised variable moved from raw44 action space
+# to the frozen Stage-1 encoder's H30 x 64 representation space.
+#
+# This intentionally inherits the standalone native DP baseline.  RGB/raw46
+# observations, scratch ResNet-18 encoders, DP-T architecture, cosine DDPM,
+# epsilon prediction, optimizer, EMA, and action execution horizon stay the
+# same.  There is no Stage-2 intent/actor pairing, flow matching, or REPA.
+#
+# Launch with:
+#   python -u -m train.train_dexjoco_native_dp \
+#     --config configs/train/dexjoco_dp_t_native44_latent_noise.yaml
+
+extends: dexjoco_dp_t_native44.yaml
+
+experiment:
+  method: dexjoco_dp_t_native44_latent
+  implementation: standalone_native_latent
+  visual_pretraining: none
+  condition: vision_and_native_proprioception
+
+runtime:
+  output_dir: outputs/dexjoco_dp_t_native44_latent_noise
+  checkpoint_dir: checkpoints/dexjoco_dp_t_native44_latent_noise
+  run_name_prefix: dexjoco_dp_t_native44_latent_noise
+
+model:
+  # Physical robot action contract remains native raw44.
+  action_dim: 44
+  proprio_dim: 46
+  observation_horizon: 2
+  action_horizon: 8
+
+  # Only the diffusion target changes: [16,44] raw actions -> [30,64]
+  # Stage-1 fused latents.  H30 is fixed by the supplied Stage-1 checkpoint.
+  diffusion_target: stage1_latent
+  latent_dim: 64
+  latent_horizon: 30
+  # DDPM operates on per-channel standardized Stage-1 latents. The sampled
+  # tensor is inverse-transformed before the frozen decoder.
+  sample_clip_value: null
+
+  latent_decoder:
+    stage1_checkpoint: checkpoints/v2_stage1_action_block_native44/v2_stage1_action_block_native44_20260814_192557/ema_checkpoint_step_30000.pth
+    type: unified_self_attention_action_decoder
+    horizon: 30
+    max_horizon: 30
+    action_dim: 44
+    decoder_dim: 512
+    depth: 5
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+
+data:
+  # Exact actor-only DP replay/native caches inherited from the raw44 baseline.
+  # Each latent payload's action_start_t aligns the target window to the
+  # corresponding raw RGB/raw46 observation without constructing an intent.
+  latent_cache:
+    cache_dir: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted/stage1_latent_cache/native44_action_block_h30_v1
+    precompute_config: configs/train/dexjoco_dp_t_native44_latent_cache.yaml
+    required_cache_version: 4
+    semantics_signature: native44_h30_4fps_target_only_v1
+  latent_normalization:
+    enabled: true
+    mode: per_channel_standard
+    statistics_path: outputs/dexjoco_dp_t_native44_latent_noise/latent_normalizer.json
+    std_floor: 1.0e-6
+    refit: false
+  num_workers: 8
+  prefetch_factor: 2
+  worker_intraop_threads: 1
+
+training:
+  # Keep the standalone latent run isolated from raw44 baseline schedule
+  # changes. H30x64 targets use materially more memory than H16x44 actions.
+  batch_size: 64
+  max_steps: 160000
+  # DDPM noise prediction plus the V2 Stage-2 decoded-action supervision.
+  # REPA and D324-specific wrist losses do not belong to this standalone raw44 route.
+  loss_weights:
+    noise: 1.0
+    decode: 1.0
+    smooth: 0.01
+  resume_checkpoint: null

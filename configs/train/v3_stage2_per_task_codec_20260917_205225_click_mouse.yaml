@@ -1,0 +1,21 @@
+extends: v3_stage2_per_task_codec_20260917_205225_base.yaml
+model:
+  latent_codec:
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_click_mouse_codec_20260917_205225.pt
+data:
+  state_statistics_path: dataset/state_normalizer_dexjoco_click_mouse_d324_v2.json
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      task_filter: [click_mouse]
+      source_kind_filter: [randobj]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_dexjoco_click_mouse_d324_v2.json
+      checkpoint_bound_action_normalizer: true
+training:
+  max_steps: 60000
+runtime:
+  config_path: configs/train/v3_stage2_per_task_codec_20260917_205225_click_mouse.yaml
+  run_name_prefix: v3_stage2_per_task_codec_20260917_205225_click_mouse
+

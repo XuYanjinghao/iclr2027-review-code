@@ -1,0 +1,18 @@
+# 兼容入口：历史默认 Stage-2 配置现在明确指向 direct_state_latent_space 实验。
+#
+# 新实验请直接使用：
+# - configs/train/v2_stage2_direct_state_latent_space.yaml
+# - configs/train/v2_stage2_encoded_state_latent_space.yaml
+#
+# 保留本文件是为了兼容 tiny train、预处理统计、runtime bridge 和已有启动命令。
+
+extends: v2_stage2_direct_state_latent_space.yaml
+
+runtime:
+  # 模型、数据和训练参数完全继承 direct latent 配置；这里只保持历史入口的
+  # 输出目录和 run name 不变，确保已有脚本无需迁移。
+  config_path: configs/train/v2_stage2_latent_policy.yaml
+  output_dir: outputs/v2_stage2_latent_policy
+  checkpoint_dir: checkpoints/v2_stage2_latent_policy
+  log_dir: logs/v2_stage2_latent_policy
+  run_name_prefix: v2_stage2_latent

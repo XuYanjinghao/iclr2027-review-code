@@ -1,0 +1,35 @@
+# DexterousMapping v2 Stage-2 实验：Encoded State Latent Space
+#
+# 本实验使用 actor visual + proprio 经共享 Stage-1 encoder 和 actor Q-Former 后
+# 得到 actor condition，再训练 Latent DiT 生成可由 action decoder 解码的 future latent。
+# 共用模型和数据继承自 base；本文件只声明 encoded actor 路线真正不同的参数。
+
+extends: v2_stage2_base.yaml
+
+experiment:
+  # encoded_actor 数据流：
+  # - actor visual + proprio 经过共享 visual-action encoder 得到 window fused tokens。
+  # - actor Q-Former 把 fused tokens 压缩成固定 64 个条件 token，并追加 robot token。
+  # - 可以直接读取 Stage-1 window latent cache，避免逐 window 运行冻结 encoder。
+  # - DiT 是否额外接收 proprio token由 latent_dit_policy.proprio_conditioning 决定。
+  actor_conditioning_mode: encoded_actor
+
+runtime:
+  # 这里只定义本实验独立的产物位置；WandB 和运行目录策略继承自 base。
+  config_path: configs/train/v2_stage2_encoded_state_latent_space.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space
+  log_dir: logs/v2_stage2_encoded_state_latent_space
+  run_name_prefix: v2_stage2_encoded_state_latent_space
+
+model:
+  latent_dit_policy:
+    # 历史 encoded_actor 实验采用 B 路线：proprio 已进入 actor fused latent，
+    # DiT 不再创建单独的 proprio token/projection，避免重复输入本体感受信息。
+    proprio_conditioning: null
+
+data:
+  # base 已默认开启 stage1_latent_cache.use_windows；正式训练主要读取较小的
+  # fused latent 文件，因此可以使用更多 worker，并降低单 worker 预取深度。
+  num_workers: 64
+  prefetch_factor: 2

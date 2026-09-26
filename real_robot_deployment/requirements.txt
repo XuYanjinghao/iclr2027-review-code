@@ -1,0 +1,13 @@
+numpy>=1.24
+scipy>=1.10
+PyYAML>=6.0
+opencv-python-headless>=4.8
+mujoco>=3.1
+pyarrow>=14.0
+torchvision
+timm>=1.0
+einops>=0.8
+iopath>=0.1.10
+# PyTorch/CUDA must match the control-PC NVIDIA driver; install it separately.
+# Install the RealSense wheel appropriate for the control PC/OS separately.
+# Linux commonly uses: pyrealsense2

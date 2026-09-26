@@ -1,0 +1,35 @@
+# Single-GPU Stage-2 run for the paired large action codec exported by
+# v3_stage1_action_decoder_large_20260920_191209.  All non-codec settings
+# inherit the configuration frozen from the 20260907_172658 Stage-2 baseline.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260910_131832.yaml
+
+model:
+  latent_codec:
+    # The large encoder preserves the public [T=30, D=512] latent contract,
+    # but uses a 14-layer, 768-wide temporal tower before projecting to D=512.
+    encoder_depth: 14
+    encoder_checkpoint: /path/to/workspace/Dex/checkpoints/v3_action_decoder_large/v3_stage1_action_decoder_large_20260920_191209/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: /path/to/workspace/Dex/checkpoints/v3_action_decoder_large/v3_stage1_action_decoder_large_20260920_191209/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_randobj_all_codec_large_20260920_191209.pt
+    action_encoder:
+      action_dim: 324
+      horizon: 30
+      embed_dim: 512
+      transformer_dim: 768
+      part_embed_dim: 32
+      depth: 14
+      num_heads: 12
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes the selected physical GPU as local device 0.
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile
+  run_name_prefix: v3_stage2_codec_large_20260920_191209_1gpu_compile

@@ -1,0 +1,18 @@
+# No-REPA ablation initialized from the paired 20260917_205225 Stage-2 120K checkpoint.
+# All inherited baseline settings remain unchanged except the REPA loss weight.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+training:
+  init_checkpoint: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile/codec_20260917_205225_20260919_165406/checkpoint_step_120000.pth
+  loss_weights:
+    flow: 1.0
+    repa: 0.0
+    smooth: 0.01
+    decode: 1.0
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_randobj_decode_loss_int8_cached_codec_20260917_205225_no_repa_from_step120000_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_randobj_decode_loss_int8_cached_codec_20260917_205225_no_repa_from_step120000_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_randobj_decode_loss_int8_cached_codec_20260917_205225_no_repa_from_step120000_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_randobj_decode_loss_int8_cached_codec_20260917_205225_no_repa_from_step120000_1gpu_compile
+  run_name_prefix: v3_stage2_codec_20260917_205225_no_repa_from_step120000_1gpu_compile

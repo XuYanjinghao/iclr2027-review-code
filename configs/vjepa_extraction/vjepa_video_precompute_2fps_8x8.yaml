@@ -1,0 +1,61 @@
+# V-JEPA 2.1 video-only baseline for EgoDex and semantic EgoVerse segments.
+# This matches the repository's current Stage-1 visual budget: at most 64
+# sampled frames, ViT-L/16 at its native 384 resolution, and 8x8 pooled tokens.
+
+datasets:
+  - name: EgoDex
+    root: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+    # Strict whole-video duration filter: retain only <=20 seconds at 30 FPS.
+    manifest: video_only_conversion_manifest_le20s.jsonl
+  - name: EgoVerse
+    # Lossless virtual clips aligned to semantic annotations. Segments longer
+    # than 20 seconds are absent from this manifest.
+    root: /data/archive/anonymous/processed_data/EgoVerse_384_semantic20_v1
+    manifest: semantic_segments_manifest.jsonl
+
+model:
+  type: vjepa2_1
+  feature_source: raw_video
+  repo_path: ../weights/V-JEPA2.1/vjepa2
+  weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+  checkpoint_key: ema_encoder
+  image_size: 384
+  patch_size: 16
+  tubelet_size: 2
+  max_frames_per_forward: 64
+  frames_per_forward_stride: 0
+  strict_load: true
+  layer_aggregation:
+    enabled: true
+    last_k: 7
+    mode: sum
+    normalize_each_layer: true
+    scale: mean
+
+sampling:
+  video_fps: 2.0
+  # 64 gives the same bounded-token semantics as v2_stage1_base.yaml.
+  # Set to 0 only when a dense full-duration cache is explicitly required.
+  max_video_frames: 64
+  source_fps_fallback: 30.0
+  # Batch 32 is stable for the longest 64-frame samples on the 80GB A100.
+  # Double-buffered decoding keeps the next batch ready during GPU compute.
+  decode_threads: 1
+  decode_workers: 32
+  batch_size: 32
+
+visual_token_pooling:
+  enabled: true
+  mode: adaptive_avg
+  spatial_grid: 8
+  temporal_stride: 1
+
+output:
+  cache_dir: vjepa2_1_vitl384_2fps_f64_grid8_fp16
+  feature_format: pooled
+  dtype: float16
+  manifest_name: manifest.jsonl
+  overwrite: false
+
+device: cuda
+skip_on_error: false

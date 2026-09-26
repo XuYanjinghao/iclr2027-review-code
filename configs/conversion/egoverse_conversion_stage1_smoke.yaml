@@ -1,0 +1,48 @@
+# Three-episode canonical-D324 EgoVerse subset used only for Stage-1 smoke tests.
+datasets: [EgoVerse]
+
+paths:
+  input_base_dir: /data/archive/anonymous
+  output_base_dir: artifacts/stage1_multidataset_smoke
+  input_path:
+    EgoVerse: /data/archive/anonymous/egoverse_mecka_human_bimanual_task10
+  output_path:
+    EgoVerse: artifacts/stage1_multidataset_smoke/EgoVerse_384_canonical_d324_camera_v4
+
+common:
+  resolution: 384
+  fps: 30.0
+  num_workers: 1
+  parallel_mode: serial
+  max_episodes_per_task: 3
+  resume: true
+  dry_run: false
+  skip_on_error: false
+  apply_camera_alignment: false
+  apply_augmentation: false
+
+egoverse:
+  # Absolute paths are supported by Path joining and keep the source dataset read-only.
+  manifest_name: /path/to/workspace/Dex/artifacts/stage1_multidataset_smoke/egoverse_manifest.csv
+
+egodex:
+  convert_videos: true
+  convert_actions: true
+  # Also recovers safely from a partially written smoke task by moving the
+  # incomplete action tree under _legacy_mano_v3 before rebuilding it.
+  archive_legacy_actions: true
+  shard_max_frames: 10000
+  shard_max_episodes: 16
+  # These three fixed hashes yield exactly 2 train + 1 val at 67%.
+  validation_percent: 67
+  split_seed: 42
+  confidence_threshold: 0.05
+  min_valid_joints: 12
+  max_canonical_fk_rmse_m: 0.02
+  max_rotation_jump_degrees: 90.0
+  canonical_smoothing_window: 5
+  video_crf: 18
+  video_preset: fast
+  video_gop: 30
+  checksum_sources: false
+  min_free_gb: 10

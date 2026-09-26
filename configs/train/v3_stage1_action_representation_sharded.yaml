@@ -1,0 +1,37 @@
+extends: v3_stage1_action_representation_cached.yaml
+
+data:
+  sharded_records:
+    enabled: true
+    root: /data/archive/anonymous/v3_stage1_shards/v3_dense_fp16
+    records_per_shard: 1024
+    max_open_shards: 4
+    # Omit this to derive max(16384, 256 * calibrated batch size).
+    shuffle_buffer_samples: null
+    macroblock_shards: null
+    read_ahead: true
+    read_ahead_chunk_mib: 32
+    # Set automatically by the launcher only when the HDD capacity gate fails.
+    staging_dir: null
+    staging_capacity_gib: 384
+    seed: 42
+training:
+  # Each epoch preserves the original 500000 * 8 sample budget while allowing B to vary.
+  max_samples: 4000000
+  epochs: 5
+  gradient_accumulation_steps: 1
+  batch_size_calibration:
+    required: true
+    path: runtime/v3_batch_calibration_80gb.json
+  step_profiler:
+    enabled: true
+    profile_freq: 50
+    warmup_steps: 5
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_sharded
+  log_dir: logs/v3_stage1_action_representation_sharded

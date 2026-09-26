@@ -1,0 +1,44 @@
+# Decoder-only training for the Stage-1 Large action tower. Keep this config
+# separate from the Base decoder so the existing training path is unchanged.
+extends: v3_stage1_action_decoder.yaml
+
+# This experiment is intentionally GPU-only. Fail fast instead of silently
+# falling back to CPU when a stale libcuda on LD_LIBRARY_PATH hides the driver.
+device: cuda
+
+experiment:
+  ablation: siglip_only_action_tower_large_decoder
+
+model:
+  v3_encoder:
+    action:
+      action_dim: 324
+      horizon: 30
+      frame_rate: 30
+      tokenization: frame
+      t_patch: 1
+      part_embed_dim: 32
+      embed_dim: 512
+      transformer_dim: 768
+      depth: 14
+      num_heads: 12
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+      layer_aggregation:
+        enabled: true
+        last_k: 2
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_representation_siglip_only_large/v3_stage1_action_representation_siglip_only_large_20260919_101537/checkpoint_step_10000.pth
+  resume_checkpoint: null
+
+runtime:
+  output_dir: outputs/v3_action_decoder_large
+  checkpoint_dir: checkpoints/v3_action_decoder_large
+  log_dir: logs/v3_action_decoder_large
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder_large

@@ -1,0 +1,67 @@
+# Joint evaluation of the 2026-09-11 codec-last3 and codec-last4 120K runs.
+# Two checkpoint workers each launch 10 task workers. Round-robin placement on
+# five physical GPUs gives exactly four active evaluation processes per GPU;
+# each checkpoint's eleventh task waits for a slot.
+checkpoint_path:
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260911_011757/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260911_011757_20260911_091708/checkpoint_step_120000.pth
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last4_20260911_011824/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last4_20260911_011824_20260911_091708/checkpoint_step_120000.pth
+max_parallel_checkpoints: 2
+gpu_ids: [0, 1, 2, 3, 4]
+evaluation_gpu_ids: [0, 1, 2, 3, 4]
+evaluation_cpu_affinity:
+  0: 0-23,48-71
+  1: 24-47,72-95
+  2: 24-47,72-95
+  3: 24-47,72-95
+  4: 24-47,72-95
+max_parallel_evaluations: 10
+cpu_affinity: 0-95
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+policy_config: infer/configs/v3_stage2_latent_flow_repa_randobj_decode_loss_raw_video.yaml
+config_set: rand_obj
+required_asset_sha256:
+  dataset/action_normalizer_dexjoco_absolute_d324_v1.json: 69ba0cdf03c5c166dae3b1887011892ac58ba5db909458e59fabb5f9c746d070
+  dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json: 9ca8cfec64856851320cbb3caa6d97805f1f29d0572bfb0108a424f9b5d656a4
+  checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260911_011757/v3_action_representation_with_decoder.pth: 219fac1195568fb3b558c0dab99c13094afb71c65068dc92a6630575f1ec437c
+  checkpoints/v3_action_decoder_last4/v3_stage1_action_decoder_last4_20260911_011824/v3_action_representation_with_decoder.pth: 7a0a95398dd93aa426771efaa4376aad46b75c35812c43dcab55e19184ada327
+  runtime/v3_latent_stats/by_encoder/f0ad70592d4b1b46bd00a45cfa294195061983c84028d7676202928e558ac26c/v3_action_latent_stats_k3_randobj_all__normalizers-cb55e03251c0cf82.pt: 4b91d1185eee52cb7b70b20ed19e0c6b7ef03c80caed1c8729a2942f26daf7ea
+  runtime/v3_latent_stats/by_encoder/f0ad70592d4b1b46bd00a45cfa294195061983c84028d7676202928e558ac26c/v3_action_latent_stats_k4_randobj_all__normalizers-cb55e03251c0cf82.pt: 9a787cc6fa6f0fe16cec325a624e96b4a538d8378e20f0f5454097788ab03689
+  ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt: 7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6
+tasks:
+  - click_mouse
+  - fold_glasses
+  - hammer_nail
+  - pick_bucket
+  - pinch_tongs
+  - water_plant
+  - bimanual_assembly
+  - bimanual_hanoi
+  - bimanual_microwave_cook
+  - bimanual_photograph
+  - bimanual_unlock_ipad
+test_mode: standard
+seeds: [0]
+runs_per_seed: 50
+return_horizon: 0
+execution_mode: strict_rtc
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 12
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 40
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+record_video: true
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux_formal
+batch_name: ''

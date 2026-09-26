@@ -1,0 +1,18 @@
+# Continue the completed real-robot Stage-2 run for 30,000 optimizer steps.
+# V3 max_steps is cumulative: checkpoint global_step=120000 -> stop at 150000.
+extends: v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile.yaml
+
+training:
+  init_checkpoint: null
+  resume_checkpoint: checkpoints/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile/real_robot_last2_from_step120000_iofix_20260923_164139/final_checkpoint.pth
+  max_steps: 150000
+  save_every_steps: 10000
+  device_ids: [0]
+
+runtime:
+  output_dir: outputs/v3_stage2_real_robot_resume_120k_to_150k_gpu0
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_resume_120k_to_150k_gpu0
+  log_dir: logs/v3_stage2_real_robot_resume_120k_to_150k_gpu0
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_real_robot_resume_120k_to_150k_gpu0.yaml
+  run_name_prefix: v3_stage2_real_robot_resume_120k_to_150k_gpu0

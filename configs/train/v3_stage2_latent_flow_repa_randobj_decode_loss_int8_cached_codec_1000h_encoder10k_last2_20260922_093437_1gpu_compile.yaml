@@ -1,0 +1,23 @@
+# Single-GPU Stage-2 comparison run using the 1000h/encoder10k/last2 action codec.
+# Model, data, optimization, and compilation settings inherit the 20260917_205225
+# baseline; only the paired action codec and run-specific output locations differ.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: /path/to/workspace/Dex/checkpoints/v3_action_decoder/v3_stage1_action_decoder_1000h_encoder10k_last2_20260922_093437/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: /path/to/workspace/Dex/checkpoints/v3_action_decoder/v3_stage1_action_decoder_1000h_encoder10k_last2_20260922_093437/v3_action_representation_with_decoder.pth
+
+data:
+  stage2_visual_shards:
+    # The archive is larger than this container's memory cgroup. Release a
+    # macroblock after DataLoader prefetch has advanced two groups beyond it.
+    drop_consumed_cache: true
+    cache_release_lag_groups: 2
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile
+  run_name_prefix: v3_stage2_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile

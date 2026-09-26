@@ -1,0 +1,22 @@
+# Per-task Stage-2 base derived from the frozen joint-task configuration.
+# The action codec is pinned to the user-requested 20260907_134901 export.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260910_131832.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last2_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 2
+    encoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260907_134901/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260907_134901/v3_action_representation_with_decoder.pth
+
+training:
+  save_every_steps: 10000
+
+runtime:
+  output_dir: outputs/v3_stage2_per_task_codec_20260907_134901
+  checkpoint_dir: checkpoints/v3_stage2_per_task_codec_20260907_134901
+  log_dir: logs/v3_stage2_per_task_codec_20260907_134901
+  run_name_prefix: v3_stage2_per_task_codec_20260907_134901
+

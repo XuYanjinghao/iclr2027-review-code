@@ -1,0 +1,35 @@
+extends: v3_stage1_action_representation_siglip_only.yaml
+
+# Nested data-scaling point for the SigLIP-only Stage-1 experiment. The two
+# deterministic full-shard prefixes strictly contain the corresponding 500h
+# subsets and continue the same greedy unseen-task, then unseen-episode,
+# coverage ordering. 3517 complete shards give 3,601,408 one-second windows
+# (1000h23m28s). The extra EgoVerse shard leaves a sub-batch tail instead of
+# an exact full-batch carry that the strict 60-frame temporal scheduler cannot
+# legally arrange.
+data:
+  sharded_records:
+    sources:
+      # 774 / 3517 shards preserve EgoDex's ~22% share of the human corpus.
+      - root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egodex_1000h_diverse_774shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        expected_dataset_names: [EgoDex]
+      # The EgoVerse prefix adds shards that maximize new task and episode
+      # coverage after the complete 500h prefix.
+      - root: /data/archive/anonymous/v3_stage1_shards/egoverse_hybrid_factorized_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egoverse_1000h_diverse_2743shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_factorized_7a2241355d5de1c5_int8pt_v1
+        expected_dataset_names: [EgoVerse]
+
+training:
+  max_steps: 10000
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_human_1000h_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_human_1000h_sharded
+  log_dir: logs/v3_stage1_action_representation_siglip_only_human_1000h_sharded

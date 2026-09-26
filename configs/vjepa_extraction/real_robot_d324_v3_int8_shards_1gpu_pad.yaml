@@ -1,0 +1,18 @@
+# Separate INT8 cache for full-field 384x384 padded real-robot videos.
+source_config: configs/train/v3_stage2_base.yaml
+dataset_root: /path/to/workspace/Dex/real_robot_d324_final_world_v1_384_pad
+output_root: /data/coding/v3_stage2_cache/real_robot_d324_final_world_v1_384_pad_dense_stride1_vjepa_int8pt_v1
+
+dataset_name: RealRobot-Cleaned-1p5x-D324-Pad384
+task_filter: [task1, task2, task3]
+window_stride: 1
+
+records_per_shard: 512
+batch_size: 32
+decode_batch_size: 8
+decode_workers: 12
+prefetch_factor: 2
+decode_threads: 1
+min_free_gb: 120
+device: cuda:0
+device_ids: [0]

@@ -1,0 +1,13 @@
+# 完整 state history 条件、真实 action-D324 latent 生成路线。
+#
+# 模型、数据集、D324 schema、normalizer 和缓存配置全部继承自 direct latent 父配置。
+# 本文件作为独立实验入口，仅隔离输出目录和 run name，不重复声明父配置中的 data。
+extends: v2_stage2_direct_state_latent_space.yaml
+
+runtime:
+  # 保留 true_action_d324 命名，便于与历史 checkpoint、训练脚本和实验记录对应。
+  config_path: configs/train/v2_stage2_direct_state_latent_space_true_action_d324.yaml
+  output_dir: outputs/v2_stage2_direct_state_latent_space_true_action_d324
+  checkpoint_dir: checkpoints/v2_stage2_direct_state_latent_space_true_action_d324
+  log_dir: logs/v2_stage2_direct_state_latent_space_true_action_d324
+  run_name_prefix: v2_stage2_direct_state_latent_space_true_action_d324

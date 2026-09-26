@@ -1,0 +1,10 @@
+# Recovery-only override for the GPU 5 run that lost a multiprocessing
+# DataLoader worker after step 111739.  Synchronous loading avoids the worker
+# process/resource_sharer failure path for the remaining training steps.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile.yaml
+
+data:
+  num_workers: 0
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_large_20260920_191209_1gpu_compile_resume_safe.yaml

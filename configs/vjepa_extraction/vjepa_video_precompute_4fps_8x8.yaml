@@ -1,0 +1,13 @@
+extends: vjepa_video_precompute_2fps_8x8.yaml
+
+sampling:
+  video_fps: 4.0
+  # Keep the same nominal 32-second temporal budget as 2 FPS x 64 frames.
+  max_video_frames: 128
+  # 128-frame clips use roughly twice the activation memory of the baseline.
+  # Batch 16 is the stable counterpart for clips up to 128 sampled frames.
+  decode_workers: 16
+  batch_size: 16
+
+output:
+  cache_dir: vjepa2_1_vitl384_4fps_f128_grid8_fp16

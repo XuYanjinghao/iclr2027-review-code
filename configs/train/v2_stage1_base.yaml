@@ -1,0 +1,299 @@
+# DexterousMapping v2 Stage-1 主配置
+#
+# 本文件只维护所有 v2 Stage-1 表征预训练实验基本不变的参数。
+# 具体 encoder 结构、fusion、mask 策略、数据来源和结构相关 loss 必须写在实验配置中：
+# - v2_stage1_action_query.yaml：结构化 Action-Query 主线
+# - v2_stage1_pretrain.yaml：masked-video + Shared-Query 消融
+#
+# 合并规则：mapping 递归合并，scalar/list 由实验配置整体覆盖。
+
+experiment:
+  # v2 Stage-1 统一训练视觉—动作表征，不在这里选择具体 encoder 结构。
+  method: v2_latent_action
+  stage: stage1_pretrain
+
+common:
+  # 当前数据统一使用双手 MANO-D324。
+  action_dim: 324
+  # decoder 默认 horizon；Stage-1 完整演示重建会按真实 episode 长度动态覆盖。
+  pred_horizon: 50
+  # 数据侧图像尺寸；V-JEPA wrapper 使用 visual_encoder.image_size=384。
+  image_size: 384
+
+model:
+  # V-JEPA2.1 ViT-L/384 原始视觉特征维度。
+  vision_dim: 1024
+
+  intent_encoder:
+    # 统一模型 token 维度。具体 structure 由实验配置选择。
+    dim: 512
+    visual_encoder:
+      type: vjepa2_1
+      # Stage-1 基础配置保留在线视觉主干；cached 实验会覆盖为 precomputed。
+      feature_source: raw_video
+      repo_path: ../weights/V-JEPA2.1/vjepa2
+      model_config_path: ../weights/V-JEPA2.1/ViT-L16/pretrain-256px-16f.yaml
+      weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+      # 正式 raw-video 训练要求权重存在。
+      allow_missing_weights: false
+      freeze_backbone: true
+      image_size: 384
+      patch_size: 16
+      tubelet_size: 2
+      # 长 episode 分块进入冻结 V-JEPA；0/null 表示不分块。
+      max_frames_per_forward: 64
+      # 0 表示无重叠顺序分块。
+      frames_per_forward_stride: 0
+      checkpoint_key: ema_encoder
+      # RAEv2 风格最后 K 层聚合，保持 token 形状不变。
+      layer_aggregation:
+        enabled: true
+        last_k: 7
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+      output_dim: 1024
+      # 多相机标准槽位；缺失相机会由 loader 标为无效。
+      camera_names: [first_person, wrist_left, wrist_right]
+      # 两种 Stage-1 结构当前共享的视觉 mask 默认值；具体结构决定是否实际使用。
+      patch_mask_ratio: 0.75
+      temporal_mask_ratio: 0.3
+      visual_target_max_tokens: 0
+      visual_token_pooling:
+        enabled: true
+        # spatial_grid 直接影响 token 数，由各实验配置指定。
+        mode: adaptive_avg
+        temporal_stride: 1
+      visual_loss_scope: masked
+      visual_masked_weight: 1.0
+      visual_visible_near_weight: 0.1
+      near_temporal_radius: 2
+      near_patch_radius: 8
+      distance_tau: 1.0
+      dropout: 0.1
+
+    action_encoder:
+      type: transformer_mae
+      action_space: human_mano
+      action_dim: 324
+      dim: 512
+      depth: 8
+      num_heads: 8
+      # 每 4 帧动作形成一个时间块 token。
+      t_patch: 4
+      token_mask_ratio: 0.75
+      support_bimanual: true
+      dropout: 0.1
+
+    fusion:
+      # type/depth 由具体 Stage-1 实验决定。
+      num_heads: 8
+      dropout: 0.1
+
+  action_decoder:
+    # 两种 Stage-1 结构共用同一动作 decoder，确保 Stage-2 可按 checkpoint 加载。
+    type: unified_self_attention_action_decoder
+    horizon: 50
+    max_horizon: 4096
+    action_dim: 324
+    decoder_dim: 512
+    depth: 5
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+
+  visual_feature_decoder:
+    type: transformer_feature_decoder
+    target: vjepa_video_features
+    target_dim: 1024
+    decoder_dim: 512
+    attention_type: cross_attention
+    depth: 4
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+    max_temporal_tokens: 256
+    max_patch_tokens: 1024
+    pos_embed: factorized_learned
+
+  # 以下模块主要在 Stage-2 使用；Stage-1 保留统一参数图和 checkpoint 形状。
+  actor_condition_encoder:
+    visual_dim: 1024
+    dim: 512
+    proprio_dim: 324
+    robot_ids: []
+
+  condition_adapters:
+    intent_qformer:
+      enabled: true
+      num_queries: 256
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+    actor_qformer:
+      enabled: true
+      num_queries: 64
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+      append_robot_token: true
+
+  latent_dit_policy:
+    dim: 1024
+    depth: 14
+    heads: 16
+    # policy_tokens 由具体 Stage-1 结构决定。
+    intent_cond_len: 256
+    actor_cond_len: 65
+    dtype: float32
+
+  flow_matching:
+    num_inference_steps: 10
+    x0_sigma: 1.0
+
+data:
+  required_data_schema: d324_state_action_v2
+  camera_names: [first_person, wrist_left, wrist_right]
+  visual_feature_cache:
+    # raw-video 基础实验关闭；cached 子实验会开启并指定 cache_dir。
+    enabled: false
+    cache_layout: dataset_root
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  n_obs_steps: 64
+  sparse_sample_rate: 8
+  # 0 表示保留完整 episode；动态采样负责控制视觉 token 上限。
+  max_episode_frames: 0
+  random_crop_long_episodes: false
+  temporal_sampling:
+    enabled: true
+    # mode/video_fps/action_fps 由实验配置决定。
+    max_video_frames: 64
+    source_fps_fallback: 30.0
+  sequence_packing:
+    enabled: true
+    sampler: padded_budget_pack
+    bucket_size_multiplier: 50
+    max_length_ratio: 1.5
+  accumulation_mixing:
+    enabled: true
+    length_bins: 2
+    balance_keys: [dataset_name, task_id]
+    candidate_pool: 16
+  val_ratio: 0.1
+  # Stage-1 action encoder/decoder 与 Stage-2 action target 共享 action normalizer；
+  # Stage-2 actor proprio 使用 data.state_statistics_path 的独立 state normalizer。
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+  statistics_path: dataset/action_normalizer_d324_v2.json
+  # 20 万个 task-balanced 帧足以稳定估计 1%/99% 分位数，同时显著缩短首次准备。
+  normalizer_max_samples: 200000
+  # Dataset 初始化主要是 JSON/parquet metadata I/O；并行加载各 task 索引。
+  index_build_workers: 64
+  # 数千个 task 的小规模 normalizer 采样并行读取，避免单核串行打开文件。
+  normalizer_read_workers: 64
+  # V-JEPA cache 审计的目录读取并发度。
+  cache_verify_workers: 128
+  # 一键启动按任务目录批量核对文件名，避免对数十万个缓存逐一 stat。
+  # 如需审计零字节/损坏风险，可临时改为 stat 执行严格校验。
+  cache_verify_mode: directory
+  # 时间优先：64 个进程并行读取 V-JEPA/PT 与动作 parquet。
+  # 16 个 fork worker 已在真实数据上验证；继续增加到 64 会让启动/内存开销反超读取收益。
+  # 每个 worker 再开放 4 个 CPU 线程，总并行预算约 64 核。
+  num_workers: 16
+  # Linux fork 共享父进程已构建的只读任务索引，避免 spawn 为每个 worker
+  # 重建 4391 个任务。训练入口必须在任何 CUDA/W&B 初始化前启动这些 worker。
+  multiprocessing_context: fork
+  prewarm_workers_before_accelerator: true
+  # 长尾样本不能阻塞其它已完成 batch；随机训练允许 worker 按完成顺序交付。
+  train_in_order: false
+  train_dataloader_timeout_seconds: 300
+  # spawn worker 仅接收紧凑 episode 路由；任务 Dataset 在 worker 内按需加载并复用。
+  compact_spawn_state: true
+  # 0 表示每个 persistent worker 在本次运行中保留已访问任务，避免重复初始化。
+  worker_task_cache_size: 0
+  # 16 workers x 4 native threads，最多使用约 64 个 CPU 核。
+  worker_intraop_threads: 4
+  # 单个 V-JEPA 混合 batch 可达数十 MiB；16 workers 大量预取后再锁页会偶发
+  # 触发 CUDA pin-memory 分配失败。NVMe cache 下同步 H2D 仅占数毫秒。
+  pin_memory: false
+  persistent_workers: true
+  prefetch_factor: 2
+  val_num_workers: 16
+  val_persistent_workers: true
+  val_prefetch_factor: 2
+  # 验证在训练若干 epoch 后才首次迭代，不能届时从 CUDA 父进程 fork。
+  val_multiprocessing_context: spawn
+  val_in_order: true
+  val_dataloader_timeout_seconds: 300
+  video_decode_threads: 1
+  drop_last: true
+  length_bucket:
+    enabled: false
+    bucket_size_multiplier: 50
+  video_cache_size: 0
+  episode_cache_size: 8
+  parquet_cache_size: 8
+  synthetic:
+    enabled: false
+    batch_size: 2
+    action_steps: 32
+    visual_steps: 4
+    num_patches: 8
+
+training:
+  resume_checkpoint: checkpoints/v2_stage1_action_query_true_action_d324/v2_stage1_action_query_true_action_d324_20260802_164041/checkpoint_epoch_40.pth
+  batch_size: 32
+  # gradient_accumulation_steps 由各实验根据显存和 token 数指定。
+  max_steps: 5000000000
+  epochs: 500
+  ema:
+    enabled: true
+    # 只常驻保存 Stage-1 可训练状态；独立 EMA checkpoint 仍会合并为完整模型。
+    trainable_only: true
+    update_after_step: 0
+    inv_gamma: 1.0
+    power: 0.75
+    min_value: 0.0
+    max_value: 0.999
+    save_every_unit: epochs
+    save_every: 10
+  val_every_unit: epochs
+  val_max_batches: 8
+  base_lr: 2.0e-4
+  weight_decay: 0.05
+  use_amp: true
+  amp_dtype: bfloat16
+  grad_clip: 1.0
+  cuda_empty_cache_reserved_fraction: 0
+  cuda_empty_cache_every_raw_steps: 0
+  step_profiler:
+    enabled: true
+    profile_freq: 20
+    warmup_steps: 5
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+  # 任意 batch 等待超过该阈值时打印数据源/task/episode，便于定位存储长尾。
+  slow_data_wait_warning_seconds: 2.0
+  lr_schedule: cosine
+  min_lr: 2.0e-6
+  stage1:
+    # Stage-2-only DiT / actor encoder / Q-Former 保留在 CPU，避免占用训练卡。
+    offload_stage2_modules: true
+    # 给 decoder 输入 latent 加相对 RMS 噪声，提升 Stage-2 生成 latent 的可解码鲁棒性。
+    decoder_latent_noise:
+      enabled: true
+      std: 0.05
+      mode: relative_norm
+      detach_scale: true
+  loss_weights:
+    # 两种 Stage-1 实验都重建动作；其余结构相关 loss 在实验配置中追加。
+    action_rec: 1.0
+    flow: 0.0
+    decode: 0.0
+
+device: auto
+seed: 42

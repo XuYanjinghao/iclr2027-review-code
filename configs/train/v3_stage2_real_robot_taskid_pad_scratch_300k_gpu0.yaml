@@ -1,0 +1,23 @@
+# Train the task-ID + 384x384 padded real-robot Stage-2 policy from scratch.
+# Inherit the GPU6 data/model settings, but do not import any Stage-2 policy
+# weights: DiT, EMA DiT, visual/state conditioning and REPA start fresh.
+# The real-robot action encoder/decoder and their paired latent statistics
+# remain inherited from the real-robot parent config.
+extends: v3_stage2_real_robot_taskid_pad_300k_gpu6.yaml
+
+training:
+  init_checkpoint: null
+  resume_checkpoint: null
+  init_exclude_prefixes: []
+  max_steps: 300000
+  save_every_steps: 10000
+  save_at_steps: []
+  device_ids: [0]
+
+runtime:
+  output_dir: outputs/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0
+  log_dir: logs/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0.yaml
+  run_name_prefix: v3_stage2_real_robot_taskid_pad_scratch_300k_gpu0

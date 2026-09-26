@@ -1,0 +1,8 @@
+fastapi
+uvicorn
+pillow
+numpy
+pydantic
+pyyaml
+requests
+opencv-python-headless

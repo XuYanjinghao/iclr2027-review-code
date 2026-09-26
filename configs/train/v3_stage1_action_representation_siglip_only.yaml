@@ -1,0 +1,17 @@
+extends: v3_stage1_action_representation_all_human_factorized.yaml
+
+experiment:
+  ablation: siglip_only
+
+training:
+  # Preserve the full-model scale and optimization schedule; only remove the
+  # action self-distillation branch.
+  max_steps: 21714
+  loss_weights:
+    siglip: 1.0
+    ibot: 0.0
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only
+  log_dir: logs/v3_stage1_action_representation_siglip_only

@@ -1,0 +1,32 @@
+# 使用离线 V-JEPA 特征缓存的 Action-Query Stage-1 配置。
+# 完整的模型、训练、采样、缓存保护和运行参数均继承自专用主配置；
+# 本文件只覆盖视觉输入来源与缓存开关，避免两份完整配置发生漂移。
+
+extends: v2_stage1_action_query.yaml
+
+runtime:
+  config_path: configs/train/v2_stage1_action_query_vjepa_cached.yaml
+  output_dir: outputs/v2_stage1_action_query_cached
+  checkpoint_dir: checkpoints/v2_stage1_action_query_cached
+  log_dir: logs/v2_stage1_action_query_cached
+
+model:
+  intent_encoder:
+    visual_encoder:
+      feature_source: precomputed
+
+data:
+  visual_feature_cache:
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  sequence_packing:
+    enabled: true
+    sampler: padded_budget_pack
+    bucket_size_multiplier: 50
+    max_length_ratio: 1.5
+  accumulation_mixing:
+    enabled: true

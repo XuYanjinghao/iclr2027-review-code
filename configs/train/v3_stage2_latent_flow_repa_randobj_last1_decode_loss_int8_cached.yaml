@@ -1,0 +1,25 @@
+# All-randobj INT8-cached Stage-2 ablation in the newly prepared K=1 action
+# representation. Everything except the paired codec, latent statistics, and
+# isolated runtime destinations is inherited unchanged from the K=2 baseline.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last1_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 1
+    # This paired export contains the K=1 encoder and its newly trained decoder.
+    encoder_checkpoint: checkpoints/v3_action_decoder_last1/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last1/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k1_randobj_all.pt
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_last1_decode_loss_int8_cached.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_last1_decode_loss_int8_cached
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_last1_decode_loss_int8_cached
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_last1_decode_loss_int8_cached
+  run_name_prefix: v3_stage2_latent_flow_repa_randobj_last1_decode_loss_int8_cached
+
+wandb:
+  run_name: null

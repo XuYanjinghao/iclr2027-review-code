@@ -1,0 +1,35 @@
+extends: v3_stage1_action_representation_siglip_only.yaml
+
+# Capacity ablation between Base and Large.  Keep the full 3000h human corpus,
+# optimizer schedule, and 512-D representation contract unchanged; scale only
+# the temporal action tower to 49,823,488 parameters (1.9593x Base).
+experiment:
+  ablation: siglip_only_action_tower_medium
+
+model:
+  v3_encoder:
+    action:
+      action_dim: 324
+      horizon: 30
+      frame_rate: 30
+      tokenization: frame
+      t_patch: 1
+      part_embed_dim: 32
+      embed_dim: 512
+      transformer_dim: 640
+      depth: 10
+      num_heads: 10
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+      layer_aggregation:
+        enabled: true
+        last_k: 2
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_medium
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_medium
+  log_dir: logs/v3_stage1_action_representation_siglip_only_medium

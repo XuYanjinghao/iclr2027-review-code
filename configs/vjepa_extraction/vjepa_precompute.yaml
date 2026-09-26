@@ -1,0 +1,42 @@
+# 离线生成 V-JEPA 特征缓存的配置。
+# 推荐先 dry-run 检查路径：
+#   conda run -n dex_env python scripts/precompute_vjepa_features.py --config configs/vjepa_extraction/vjepa_precompute.yaml --dry-run --max-samples 3
+
+source_config: configs/train/v2_stage1_action_query_true_action_d324.yaml
+
+# V-JEPA 视频固定按 2 FPS 抽帧；动作保留 20 FPS 控制频率。
+temporal_sampling:
+  mode: video_action_target_fps
+  video_fps: 2.0
+  action_fps: 20.0
+
+# 将每个时间步的 V-JEPA patch token 自适应平均池化为 8x8（64 tokens）。
+visual_token_pooling:
+  enabled: true
+  spatial_grid: 8
+# 写到每个数据集根目录下，例如：
+#   ../processed_data/H2O/vjepa_feature_cache_2fps_8x8_action20fps/pooled/<task_slug>/episode_000000.pt
+# 如需旧版项目级集中缓存，可改为：
+#   cache_layout: global
+#   cache_dir: outputs/vjepa_feature_cache
+cache_layout: dataset_root
+cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+
+# 支持 pooled、unpooled 或 both。当前 pooled 保存 [V,T_token,64,1024]，
+# 与上方 visual_token_pooling.spatial_grid=8 对齐，磁盘和 IO 压力更小。
+feature_formats: [pooled]
+dtype: float16
+pad_to_max_tokens: true
+# true：保存时裁掉末尾连续无效 camera slots。当前标准槽位是
+# [first_person,wrist_left,wrist_right]，单相机数据会只保存 V=1；
+# 同时保留中间缺相机时的索引语义。
+trim_invalid_camera_tail: true
+batch_size: 1
+overwrite: false
+# 断点续算：跳过开头已经写入缓存内容的条目，从首个缺失/空缓存条目继续。
+# 命令行可用 --resume-from-missing 或 --no-resume-from-missing 覆盖。
+resume_from_missing: true
+
+splits: [train, val]
+device: cuda
+manifest_name: manifest.jsonl

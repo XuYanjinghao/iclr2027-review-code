@@ -1,0 +1,64 @@
+# Remaining group-1 checkpoints after checkpoint_step_140000 completes.
+# Two checkpoints run concurrently. Each has 11 task workers distributed as
+# 4/4/3 over GPUs 0/1/2, for an aggregate physical-GPU load of 8/8/6.
+checkpoint_path:
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k_20260909_202936/checkpoint_step_170000.pth
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k_20260909_202936/checkpoint_step_200000.pth
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k_20260909_202936/checkpoint_step_230000.pth
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_resume_120k_to_300k_20260909_202936/checkpoint_step_260000.pth
+max_parallel_checkpoints: 2
+gpu_ids: [0, 1, 2]
+evaluation_gpu_ids: [0, 1, 2]
+evaluation_cpu_affinity:
+  0: 0-23,48-71
+  1: 24-47,72-95
+  2: 24-47,72-95
+max_parallel_evaluations: 11
+cpu_affinity: 0-95
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+policy_config: infer/configs/v3_stage2_latent_flow_repa_randobj_decode_loss_raw_video.yaml
+config_set: rand_obj
+required_asset_sha256:
+  dataset/action_normalizer_dexjoco_absolute_d324_v1.json: 69ba0cdf03c5c166dae3b1887011892ac58ba5db909458e59fabb5f9c746d070
+  dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json: 9ca8cfec64856851320cbb3caa6d97805f1f29d0572bfb0108a424f9b5d656a4
+  checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260907_134901/v3_action_representation_with_decoder.pth: 8c0f13512e3fe1b2990af06fc68bdf9b4692321192c5b5a1648be201abc8cc44
+  runtime/v3_latent_stats/by_encoder/ab6080c335c0faaed418a531a932ca4d7cf5ec667cd083b10d288063c8aa9d4e/v3_action_latent_stats_k2_randobj_all__normalizers-cb55e03251c0cf82.pt: f3cead45fe21b7384694b28f6acba653c0429d674af2f7bab4e541d61e0f2c73
+  ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt: 7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6
+tasks:
+  - click_mouse
+  - fold_glasses
+  - hammer_nail
+  - pick_bucket
+  - pinch_tongs
+  - water_plant
+  - bimanual_assembly
+  - bimanual_hanoi
+  - bimanual_microwave_cook
+  - bimanual_photograph
+  - bimanual_unlock_ipad
+test_mode: standard
+seeds: [0]
+runs_per_seed: 50
+return_horizon: 0
+execution_mode: strict_rtc
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 12
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 40
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+record_video: true
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux_formal
+batch_name: ''

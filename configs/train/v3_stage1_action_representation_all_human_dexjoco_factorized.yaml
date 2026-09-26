@@ -1,0 +1,84 @@
+extends: v3_stage1_action_representation_human_int8_sharded.yaml
+
+# All existing EgoDex + DexJoCo self-contained INT8 shards, plus the full
+# EgoVerse hybrid corpus through factorized visual/action shards.  The first
+# source index is generated with scripts/filter_v3_shard_index.py; the second
+# root is finalized by scripts/build_v3_factorized_action_shards.py.
+model:
+  v3_encoder:
+    alignment:
+      # task_id is only a coarse label. Different temporal clips from the same
+      # task remain valid SigLIP negatives for this training mixture.
+      ignore_same_task_negatives: false
+
+data:
+  fixed_subset:
+    enabled: false
+  sharded_records:
+    enabled: true
+    root: null
+    index_path: null
+    expected_cache_identity: null
+    expected_dataset_names: [EgoDex, EgoVerse, DexJoCo]
+    sources:
+      - root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egodex_dexjoco_all_int8_sharded.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        expected_dataset_names: [EgoDex, DexJoCo]
+      - root: /data/archive/anonymous/v3_stage1_shards/egoverse_hybrid_factorized_int8pt_v1
+        split: train
+        expected_dataset_names: [EgoVerse]
+
+    records_per_shard: 1024
+    max_open_shards: 4
+    # Extraction-order EgoVerse runs are locally task-correlated.  Select 64
+    # non-local runs greedily for each macroblock, then make task-diverse
+    # 64-sample loader chunks inside that resident block.
+    macroblock_shards: 64
+    shard_selection_candidates: 1024
+    # Keep task round-robin as a diversity preference, but do not reject a
+    # valid pool merely because the coarse task-id count is below a threshold.
+    min_unique_tasks_per_batch: 48
+    strict_task_diversity: false
+    read_ahead: true
+    # Measured on this archive/NVMe pair: 8 MiB x depth 16 sustains roughly
+    # 435 MiB/s while using less copy-buffer memory than deeper queues.
+    read_ahead_chunk_mib: 8
+    staging_dir: runtime/v3_factorized_shard_staging
+    staging_copy_command: runtime/bin/v3_direct_copy
+    staging_io_depth: 16
+    staging_capacity_gib: 256
+    seed: 42
+  # Same-task clips remain negatives. Diversity is enforced on the actual
+  # twenty-four-chunk / 1536-row optimizer pool by sample identity and time.
+  siglip_task_diversity:
+    min_unique_tasks_per_optimizer_batch: 0
+  siglip_temporal_diversity:
+    enabled: true
+    # Reject clips from the same dataset/task/episode whose starts differ by
+    # at most two seconds (60 action frames at the canonical 30 Hz timebase).
+    exclusion_seconds: 2.0
+    timebase_fps: 30.0
+
+training:
+  batch_size: 1536
+  # 11,149,749 available rows contain 7,258 complete 1,536-row optimizer
+  # pools. The shuffled 1,461-row tail (0.406 h) rotates between epochs and is
+  # intentionally not allowed to form a partial SigLIP pool.
+  max_samples: 11148288
+  # Three complete passes: 21,774 optimizer steps in total.
+  epochs: 3
+  warmup_steps: 1000
+  # A full epoch takes hours and the tmux pane was once externally terminated.
+  # Bound lost work to roughly half an hour instead of one complete epoch.
+  save_every_steps: 500
+  # Explicit milestone is retained even if the periodic cadence changes later.
+  save_at_steps: [10000]
+  val_every_steps: 7258
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_all_human_dexjoco_factorized
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_all_human_dexjoco_factorized
+  log_dir: logs/v3_stage1_action_representation_all_human_dexjoco_factorized

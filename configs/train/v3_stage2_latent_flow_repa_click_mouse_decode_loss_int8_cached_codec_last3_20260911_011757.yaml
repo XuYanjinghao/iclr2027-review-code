@@ -1,0 +1,25 @@
+# Single-task Click Mouse run using the exact 20260911 last3 Stage-2 baseline.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260911_011757.yaml
+
+model:
+  latent_codec:
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_click_mouse.pt
+
+data:
+  state_statistics_path: dataset/state_normalizer_dexjoco_click_mouse_d324_v2.json
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      task_filter: [click_mouse]
+      source_kind_filter: [randobj]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_dexjoco_click_mouse_d324_v2.json
+      checkpoint_bound_action_normalizer: true
+
+runtime:
+  output_dir: outputs/v3_stage2_latent_flow_repa_click_mouse_decode_loss_int8_cached_codec_last3_20260911_011757
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_click_mouse_decode_loss_int8_cached_codec_last3_20260911_011757
+  log_dir: logs/v3_stage2_latent_flow_repa_click_mouse_decode_loss_int8_cached_codec_last3_20260911_011757
+  config_path: configs/train/v3_stage2_latent_flow_repa_click_mouse_decode_loss_int8_cached_codec_last3_20260911_011757.yaml
+  run_name_prefix: v3_stage2_latent_flow_repa_click_mouse_decode_loss_int8_cached_codec_last3_20260911_011757

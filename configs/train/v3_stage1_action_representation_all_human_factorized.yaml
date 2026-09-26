@@ -1,0 +1,33 @@
+extends: v3_stage1_action_representation_all_human_dexjoco_factorized.yaml
+
+# Full 3000-hour human-only corpus: all EgoDex records plus the complete
+# EgoVerse hybrid factorized archive. DexJoCo rows are excluded by the
+# dedicated zero-copy parquet index for the first source.
+data:
+  sharded_records:
+    expected_dataset_names: [EgoDex, EgoVerse]
+    sources:
+      - root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egodex_all_int8_sharded.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        expected_dataset_names: [EgoDex]
+      - root: /data/archive/anonymous/v3_stage1_shards/egoverse_hybrid_factorized_int8pt_v1
+        split: train
+        expected_dataset_names: [EgoVerse]
+
+training:
+  batch_size: 1536
+  # 11,117,819 human rows contain 7,238 complete 1,536-row optimizer pools.
+  # The shuffled 251-row tail rotates between epochs and cannot form a
+  # partial SigLIP pool.
+  max_samples: 11117568
+  # Three complete passes: 21,714 optimizer steps in total.
+  epochs: 3
+  val_every_steps: 7238
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_all_human_factorized
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_all_human_factorized
+  log_dir: logs/v3_stage1_action_representation_all_human_factorized

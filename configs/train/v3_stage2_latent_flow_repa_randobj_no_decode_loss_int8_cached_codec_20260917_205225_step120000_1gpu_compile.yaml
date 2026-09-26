@@ -1,0 +1,17 @@
+# Decoder-action-MSE ablation initialized from the 20260917_205225 Stage-2
+# checkpoint. All baseline settings are inherited; only lambda_dec is zeroed.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+training:
+  init_checkpoint: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile/codec_20260917_205225_20260919_165406/checkpoint_step_120000.pth
+  init_exclude_prefixes: ["codec."]
+  resume_checkpoint: null
+  loss_weights:
+    decode: 0.0
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_no_decode_loss_int8_cached_codec_20260917_205225_step120000_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_no_decode_loss_int8_cached_codec_20260917_205225_step120000_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_no_decode_loss_int8_cached_codec_20260917_205225_step120000_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_no_decode_loss_int8_cached_codec_20260917_205225_step120000_1gpu_compile
+  run_name_prefix: v3_stage2_no_decode_loss_codec_20260917_205225_step120000_1gpu_compile

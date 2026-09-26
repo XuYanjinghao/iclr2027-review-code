@@ -1,0 +1,23 @@
+{
+  "dataset_name": "HOI4D",
+  "total_tasks": 11,
+  "train_tasks": [
+    "task_C1_T1_N21",
+    "task_C1_T2_N21",
+    "task_C1_T1_N26",
+    "task_C1_T1_N27",
+    "task_C1_T2_N24",
+    "task_C1_T1_N24",
+    "task_C1_T1_N19",
+    "task_C1_T1_N20",
+    "task_C1_T2_N26"
+  ],
+  "val_tasks": [
+    "task_C1_T2_N19",
+    "task_C1_T1_N23"
+  ],
+  "train_task_count": 9,
+  "val_task_count": 2,
+  "val_ratio": 0.1,
+  "seed": 42
+}

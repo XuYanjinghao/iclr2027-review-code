@@ -1,0 +1,48 @@
+# Paths are resolved relative to the repository root.
+checkpoint_path:
+  # A directory is also accepted; the highest checkpoint_step_*.pth below it
+  # is selected. V3 pick_bucket examples:
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_20260830_001621/checkpoint_step_60000.pth
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_20260830_001621/checkpoint_step_90000.pth
+    # - checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_fold_glasses/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_fold_glasses_20260810_125526/ema_checkpoint_step_68000.pth
+# 0 runs all configured checkpoints concurrently; use 1 for serial execution.
+max_parallel_checkpoints: 5
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+config_set: rand_obj
+# auto: read each checkpoint's saved training task_filter independently.
+# To force the same evaluation task(s) for every checkpoint, replace auto with
+# a YAML list, for example: [pick_bucket] or [pick_bucket, hammer_nail].
+tasks: auto
+runs_per_task: 30
+seed: 0
+return_horizon: 0
+# Use differentiable PI-VJP prefix guidance for V2/V3 latent-flow policies.
+execution_mode: strict_rtc
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 12
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 40
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+# Video recording is kept for qualitative diagnosis.
+record_video: true
+trust_legacy_checkpoint_normalizer: false
+# Diagnostic override for the multirate H40 checkpoint: its saved metadata
+# records the inherited global stats even though its task-local cache/targets
+# use pick_bucket statistics. Representation/schema checks remain strict.
+allow_mismatched_checkpoint_normalizer: true
+
+# DP denoising requires CUDA. Do not silently fall back to CPU.
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux
+# Leave empty to use <checkpoint parent directory>_<checkpoint file stem>.
+batch_name: ''

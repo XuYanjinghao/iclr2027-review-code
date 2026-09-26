@@ -1,0 +1,16 @@
+# Raw-video deployment profile for the V2 intent/encoded-actor conditioned
+# native-action diffusion policy.
+extends:
+  - ../../configs/train/dexjoco_dp_t_native44_intent_actor.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+simulation:
+  runner_mode: v2_stage2
+  visual_mode: rgb
+  rgb_key: model
+  policy_variant: native44_intent_actor_dp_t
+  proprio_space: mano_d324
+  action_space: dexjoco_native_raw44
+
+inference:
+  num_inference_steps: 10

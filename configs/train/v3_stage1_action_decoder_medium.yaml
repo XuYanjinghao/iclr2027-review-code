@@ -1,0 +1,44 @@
+# Decoder-only training for the Stage-1 Medium action tower. Keep this config
+# separate from the Base and Large decoders so existing experiments are intact.
+extends: v3_stage1_action_decoder.yaml
+
+# Decoder training is GPU-only. Fail fast instead of silently falling back to
+# CPU if a stale libcuda on LD_LIBRARY_PATH hides the system NVIDIA driver.
+device: cuda
+
+experiment:
+  ablation: siglip_only_action_tower_medium_decoder
+
+model:
+  v3_encoder:
+    action:
+      action_dim: 324
+      horizon: 30
+      frame_rate: 30
+      tokenization: frame
+      t_patch: 1
+      part_embed_dim: 32
+      embed_dim: 512
+      transformer_dim: 640
+      depth: 10
+      num_heads: 10
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+      layer_aggregation:
+        enabled: true
+        last_k: 2
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_representation_siglip_only_medium/v3_stage1_action_representation_siglip_only_medium_20260920_004703/checkpoint_step_10000.pth
+  resume_checkpoint: null
+
+runtime:
+  output_dir: outputs/v3_action_decoder_medium
+  checkpoint_dir: checkpoints/v3_action_decoder_medium
+  log_dir: logs/v3_action_decoder_medium
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder_medium

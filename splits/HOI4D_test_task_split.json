@@ -1,0 +1,15 @@
+{
+  "dataset_name": "HOI4D_test",
+  "total_tasks": 3,
+  "train_tasks": [
+    "task_C1_T1",
+    "task_C1_T3"
+  ],
+  "val_tasks": [
+    "task_C1_T2"
+  ],
+  "train_task_count": 2,
+  "val_task_count": 1,
+  "val_ratio": 0.1,
+  "seed": 42
+}

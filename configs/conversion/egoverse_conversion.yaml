@@ -1,0 +1,44 @@
+# EgoVerse Zarr v3 -> Canonical D324 / d324_state_action_camera_v4.
+datasets: [EgoVerse]
+
+paths:
+  input_base_dir: /data/archive/anonymous
+  output_base_dir: /data/archive/anonymous/processed_data
+  input_path:
+    EgoVerse: /data/archive/anonymous/egoverse_mecka_human_bimanual_task10
+  output_path:
+    EgoVerse: /data/archive/anonymous/processed_data/EgoVerse_384_canonical_d324_camera_v4
+
+common:
+  resolution: 384
+  fps: 30.0
+  # Canonical encoding is CPU geometry; workers are primarily bounded by
+  # Zarr/JPEG reads, video encoding, and storage throughput.
+  num_workers: 2
+  parallel_mode: task
+  resume: true
+  dry_run: false
+  skip_on_error: false
+  apply_camera_alignment: false
+  apply_augmentation: false
+
+egoverse:
+  manifest_name: task_stratified_manifest.csv
+
+# EgoVerse shares the camera-v4 encoding, sharding, video, and resume controls
+# with EgoDex.
+egodex:
+  shard_max_frames: 250000
+  shard_max_episodes: 512
+  validation_percent: 1
+  split_seed: 42
+  confidence_threshold: 0.05
+  min_valid_joints: 12
+  max_canonical_fk_rmse_m: 0.02
+  max_rotation_jump_degrees: 90.0
+  canonical_smoothing_window: 5
+  video_crf: 18
+  video_preset: medium
+  video_gop: 30
+  checksum_sources: true
+  min_free_gb: 100

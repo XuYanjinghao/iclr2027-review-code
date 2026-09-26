@@ -1,0 +1,64 @@
+# Original-style DexJoCo DP-T in native robot control space.
+experiment:
+  method: dexjoco_dp_t_native44
+  implementation: standalone_native
+  visual_pretraining: none
+  condition: vision_and_native_proprioception
+runtime:
+  output_dir: outputs/dexjoco_dp_t_native44
+  checkpoint_dir: checkpoints/dexjoco_dp_t_native44
+model:
+  variant: transformer
+  action_dim: 44
+  proprio_dim: 46
+  observation_horizon: 2
+  action_horizon: 8
+  prediction_horizon: 16
+  num_cameras: 2
+  image_size: 96
+  crop_size: 84
+  spatial_keypoints: 32
+  model_dim: 768
+  depth: 8
+  num_heads: 12
+  mlp_ratio: 4.0
+  attention_dropout: 0.3
+  num_diffusion_steps: 100
+  num_inference_steps: 100
+data:
+  representation: dexjoco_native_raw46_raw44
+  required_data_schema: d324_state_action_v2
+  dataset_groups:
+    - name: DexJoCo-native-DP-pick-bucket
+      robot_id: dexhand
+      task_filter: [pick_bucket]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+  camera_names: [first_person, wrist_right]
+  source_d324_action_statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  source_d324_state_statistics_path: dataset/state_normalizer_d324_v2.json
+  source_d324_replay_cache_dir: outputs/dexjoco_dp_replay_cache/pick_bucket_2cam_96
+  native_replay_cache_dir: outputs/dexjoco_native_replay_cache/pick_bucket_2cam_96_raw46_raw44
+  rebuild_native_cache: false
+  actor_stride: 1
+  val_ratio: 0.0
+  num_workers: 8
+  pin_memory: true
+  prefetch_factor: 2
+  multiprocessing_context: fork
+  worker_intraop_threads: 1
+training:
+  batch_size: 128
+  max_steps: 100000
+  learning_rate: 0.0001
+  weight_decay: 0.001
+  betas: [0.9, 0.95]
+  warmup_steps: 1000
+  grad_clip: 1.0
+  ema_decay: 0.9999
+  log_every: 50
+  save_every: 10000
+  resume_checkpoint: checkpoints/dexjoco_dp_t_native44/dexjoco_dp_t_native44_20260813_201916/checkpoint_step_70000.pth
+device: auto
+seed: 42

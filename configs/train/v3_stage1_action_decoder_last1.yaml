@@ -1,0 +1,36 @@
+# Decoder-only preparation for the final-layer (K=1) Stage-2 ablation.
+# Reuse the inherited frozen Stage-1 action-tower weights and only change
+# post-hoc latent extraction, so only the new decoder is optimized here.
+extends: v3_stage1_action_decoder.yaml
+
+model:
+  v3_encoder:
+    action:
+      layer_aggregation:
+        enabled: true
+        last_k: 1
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+data:
+  load_visual: false
+  # Decoder training is deliberately global: use every task/source under the
+  # complete DexJoCo D324 dataset. Do not add task_filter/source_kind_filter;
+  # microwave_cook filtering belongs only to the downstream Stage-2 ablation.
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+
+training:
+  # Never resume the K=2 decoder optimizer/model state into the K=1 space.
+  resume_checkpoint: null
+
+runtime:
+  output_dir: outputs/v3_action_decoder_last1
+  checkpoint_dir: checkpoints/v3_action_decoder_last1
+  log_dir: logs/v3_action_decoder_last1
+  create_run_subdir: false
+  run_name_prefix: v3_action_decoder_last1

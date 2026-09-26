@@ -1,0 +1,20 @@
+# Isolated real-data throughput probe for two same-switch A100 PCIe GPUs.
+# Training semantics remain B128/global-step identical to the formal run.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_1gpu_compile.yaml
+
+training:
+  device_ids: [0, 1]
+  torch_compile:
+    # The current trainer explicitly rejects DataParallel + torch.compile.
+    enabled: false
+
+runtime:
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_1000h_encoder10k_last2_20260922_093437_2gpu_probe.yaml
+  output_dir: runtime/multigpu_probe/outputs
+  checkpoint_dir: runtime/multigpu_probe/checkpoints
+  log_dir: runtime/multigpu_probe/logs
+  run_name_prefix: v3_stage2_codec_1000h_encoder10k_last2_2gpu_probe
+
+wandb:
+  enabled: false

@@ -1,0 +1,4 @@
+# DexJoCo deployment profile for the encoded-actor Stage-2 architecture.
+extends:
+  - ../../configs/train/v2_stage2_encoded_state_latent_space.yaml
+  - _v2_stage2_raw_video_override.yaml

@@ -1,0 +1,15 @@
+# REPA H50 fixed-intent-branch ablation.
+# Each task reserves one deterministic episode as its intent input and reuses it
+# for every actor window, instead of sampling a same-task intent episode online.
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_fixed_intent_branch
+
+data:
+  mixing:
+    pair_mode: actor_window_fixed_intent

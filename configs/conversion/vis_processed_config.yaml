@@ -1,0 +1,257 @@
+# Stage-2 可视化配置文件
+# 用于 run_vis_processed.py 脚本
+
+# ──────────────────────── 模型配置 ────────────────────────
+model:
+  # 主模型权重路径（含 intent_branch + DiT，可通过 --checkpoint 覆盖）
+  checkpoint: "../checkpoints/stage2/4.20/checkpoint_epoch_7.pth"
+  # checkpoint: "/path/to/workspace/checkpoints/tinytrain/stage2/best_checkpoint.pth"
+  # 意图支路权重路径（可选，用于单独指定 Stage-1 或其它 intent_branch 权重，覆盖主 checkpoint 中的 intent_branch）
+  # intent_checkpoint: "/path/to/workspace/checkpoints/stage1_lerobot/3.18/best_checkpoint.pth"
+  # 模型配置文件路径
+  config: "configs/train/stage2_vitra_config.yaml"
+  # 推理设备
+  device: "cuda"
+  # 是否使用 AMP（混合精度）
+  use_amp: true
+
+# ──────────────────────── 数据集筛选 ────────────────────────
+dataset:
+  # processed_data 各子集路径列表
+  # 支持的数据集：ARCTIC, DexYCB, H2O, HOI4D, HOT3D, TACO
+  paths:
+    - "../processed_data/ARCTIC"
+    - "../processed_data/DexYCB"
+    - "../processed_data/H2O"
+    - "../processed_data/HOI4D"
+    - "../processed_data/HOT3D"
+    - "../processed_data/TACO"
+  
+  # 数据集过滤（仅处理包含指定关键字的数据集）
+  # 例如：["ARCTIC", "H2O"] 表示仅处理 ARCTIC 和 H2O 数据集
+  # 空列表 [] 表示处理所有数据集
+  # filter: ["ARCTIC"]
+  # filter: ["DexYCB"]
+  # filter: ["TACO"]
+  # filter: ["HOI4D"]
+  # filter: ["HOT3D"]
+  # filter: ["ARCTIC", "DexYCB", "H2O", "HOI4D", "HOT3D", "TACO"]
+  # filter: ["DexYCB", "H2O", "HOI4D", "HOT3D", "TACO"]
+  # filter: ["DexYCB", "H2O", "HOI4D", "TACO"]
+  filter: ["H2O", "HOI4D", "TACO"]
+  # filter: ["H2O", "HOI4D", "HOT3D"]
+  # 任务过滤（仅处理包含指定关键字的任务）
+  # 例如：["pour", "drink"] 表示仅处理任务名包含 pour 或 drink 的任务
+  # 空列表 [] 表示处理所有任务
+  task_filter: []
+  
+  # 使用的数据划分："train" 或 "val"
+  split: "train"
+  
+  # 采样方式
+  sampling:
+    # 样本数量
+    num_samples: 5
+    
+    # 采样步长
+    stride: 1
+    
+    # 是否随机采样（false 表示按顺序遍历）
+    random: true
+    
+    # 随机种子
+    seed: 42
+    
+    # 意图支路与执行支路的样本配对方式
+    # "cross_episode" : 意图支路与执行支路来自不同 episode（默认，跨样本输入）
+    # "same_episode"  : 意图支路与执行支路来自同一 episode（同样本输入）
+    # "all"           : 不限制，同/跨 episode 均允许
+    pairing_mode: "cross_episode"
+
+    # actor 起始帧选择方式
+    # - inherit: 沿用 stage2_vitra_config.yaml 里的 dataset.actor_stride 行为
+    #   actor_stride=0 时为随机起始帧，actor_stride>0 时为按步长展开的固定起点
+    # - random : 强制每个样本随机选择起始帧
+    # - fixed  : 强制所有样本从 fixed_index 指定的帧开始
+    actor_start_frame:
+      mode: "fixed"
+      fixed_index: 0
+
+# ──────────────────────── 数据约定（D324）────────────────────────
+data_convention:
+  # 动作维度划分
+  left_hand_dim: 162      # 左手维度范围 [0:162]
+  right_hand_dim: 162     # 右手维度范围 [162:324]
+  total_dim: 324          # 总维度
+  
+  # 关节位置索引（wrist-relative，物理单位：米）
+  left_joints_start: 99   # 左手关节位置起始索引
+  left_joints_end: 162    # 左手关节位置结束索引
+  right_joints_start: 261 # 右手关节位置起始索引
+  right_joints_end: 324   # 右手关节位置结束索引
+  
+  # 每只手的关节数量
+  joints_per_hand: 21
+  joint_dim: 63           # 21 joints × 3 coords
+
+# ──────────────────────── 配色方案（AR 可视化）────────────────────────
+# RGB 格式，值范围 [0.0, 1.0]
+colors:
+  # 预测手配色（蓝色/橙色高亮）
+  prediction:
+    right: [0.0, 0.5, 1.0]    # 蓝色
+    left: [1.0, 0.6, 0.2]     # 橙色
+  
+  # Ground Truth 配色（绿色系）
+  ground_truth:
+    right: [0.0, 0.5, 1.0]    # 蓝色
+    left: [1.0, 0.3, 0.3]     # 红色
+  
+  # 可选：意图手配色（红色半透明，用于 Ghost Hand）
+  intent:
+    right: [1.0, 0.3, 0.3]    # 红色
+    left: [1.0, 0.5, 0.3]     # 橙红色
+
+# ──────────────────────── 渲染参数 ────────────────────────
+render:
+  # 渲染模式: "mesh" (简单投影) 或 "pyrender" (高质量3D渲染)
+  mode: "pyrender"
+  
+  # 与背景帧的混合透明度 (0.0-1.0)
+  blend_alpha: 0.8
+  
+  # 视频帧率
+  fps: 30
+
+  # 是否渲染 GT 视频（执行支路的真实动作叠加视频）
+  # 设为 false 可跳过 GT 视频渲染，节省时间
+  render_gt_video: flase
+
+  # 按数据集单独指定渲染器，避免某个数据集的特殊链路影响其它数据集
+  # 可选 renderer:
+  #   - "stored_joints": 直接投影 D324 中存储的 joints，不走 MANO mesh 重建
+  dataset_render_overrides:
+    # TACO:
+    #   renderer: "stored_joints"
+    #   title: "Stored Joints"
+
+  # 将当前 MANO 后端重建出来的 mesh 平移到 D324 中存储的 absolute wrist 位置
+  # 适合排查“MANO mesh 与 stored joints 只差一个整体平移”的问题
+  align_mano_to_stored_wrist:
+    enabled: false
+    datasets: ["HOI4D"]
+
+  # 诊断双视图：左侧渲染当前 MANO mesh，右侧直接投影 D324 中存储的 joints
+  # 特别适合排查 TACO 这类“数据看起来可能对，但 mesh 重建后位置明显不对”的问题
+  diagnostic_dual_view:
+    enabled: true
+    left_title: "MANO Mesh"
+    right_title: "Stored Joints"
+    intent_reference_video:
+      enabled: true
+      top_title: "Intent Input"
+      bottom_title: "Model Output"
+    stored_joints_style:
+      joint_radius: 2
+      wrist_radius: 3
+      line_thickness: 2
+      outline_thickness: 1
+      finger_palette:
+        - [0, 215, 255]
+        - [80, 220, 80]
+        - [255, 200, 0]
+        - [255, 140, 70]
+        - [220, 90, 230]
+  
+  # PyRender 特定参数
+  pyrender:
+    # 背景颜色 (RGB, 0.0-1.0)
+    background_color: [0.0, 0.0, 0.0]
+    # 渲染分辨率 (width, height)，None 表示使用原始帧分辨率
+    render_res: null
+
+# ──────────────────────── 相机参数 ────────────────────────
+# 与数据预处理阶段 (dataset/converter) 保持一致
+# 数据预处理使用 WeakPerspectiveAligner，目标内参为 fx=fy=224, cx=cy=112，图像 224×224
+camera:
+  # 焦距计算方式: "fixed" (使用固定值，与数据预处理 WeakPerspectiveAligner 一致)
+  # 注意：数据预处理使用 target_fx=target_fy=224，图像尺寸 224×224
+  focal_length_mode: "fixed"
+  
+  # 固定焦距值（默认回退值）
+  fixed_focal_length: 224.0
+  # 按数据集的等效焦距（letterbox resize 到 224 后，由 stats_dataset_intrinsics.py 统计）
+  # HOI4D 已改为 letterbox 模式：1920x1080 → scale=224/1920，fx_new=fx*scale≈123.8
+  # 格式：单值表示 fx=fy，或 {fx: ..., fy: ...} 表示非等向焦距
+  fixed_focal_length_by_dataset:
+    ARCTIC:
+      fx: 765.5
+      fy: 677.2
+    DexYCB: 287.7
+    H2O: 198.1
+    HOI4D: 222.7
+    HOT3D: 97.0
+    TACO: 285
+    # TACO: 180
+  # 主点位置: 配置 cx/cy 时优先使用；否则 principal_point_mode="center" 时用图像中心
+  cx: 112.0
+  cy: 112.0
+  principal_point_mode: "center"
+
+  # 平移替换模式（用于修正 GT 与 Pred 绝对深度差异导致的手部大小悬殊）
+  # "absolute"    : 不替换，直接使用各自的平移（默认，但 ARCTIC 等数据集 GT Z≈4m 而 Pred Z≈0 时效果差）
+  # "use_gt_trans": Pred 渲染时用 GT 的平移，便于对比手型/姿态；GT 渲染不受影响
+  # "fixed_z"     : 将平移的 Z 分量固定为 fixed_z，X/Y 保留（让手始终在合理深度）
+  trans_mode: "absolute"
+
+  # fixed_z 模式下使用的固定深度（米）
+  fixed_z: 0.5
+  
+  # 坐标系变换参数（用于适配 MANO 坐标系到渲染坐标系）
+  # MANO 默认使用 OpenCV 坐标系 (Z向前, Y向下)，PyRender 使用 OpenGL 坐标系 (Z向后, Y向上)
+  # 需要通过旋转来对齐坐标系
+  coordinate_transform:
+    # 旋转角度（度）
+    rotation_angle: 180
+    # 旋转轴: "x", "y", "z" 或 "none"（不旋转）
+    rotation_axis: "x"
+    # 是否水平翻转（镜像）
+    flip_horizontal: true
+    # 高级：自定义 4x4 变换矩阵（如果设置，将覆盖上述参数）
+
+    # 绕x轴旋转180度
+    custom_transform: [
+      [ 1,  0,  0,  0],
+      [ 0, -1,  0,  0],
+      [ 0,  0, -1,  0],
+      [ 0,  0,  0,  1]
+    ]
+
+# ──────────────────────── 输出参数 ────────────────────────
+output:
+  # 默认输出目录
+  default_output_dir: "outputs/vis_results_all_420_epoch7_cross episode"
+  
+  # 推理缓存目录名（当使用 --checkpoint 模式时）
+  infer_cache_dirname: "infer_cache"
+  
+  # 视频文件命名格式
+  pred_video_suffix: ""        # 预测视频后缀，如 ".mp4"
+  gt_video_suffix: "_GT"       # GT 视频后缀
+
+# ──────────────────────── MPJPE 计算参数 ────────────────────────
+mpjpe:
+  # 物理单位转换因子（米 → 毫米）
+  unit_scale: 1000.0
+  
+  # 是否在计算时跳过无效帧
+  skip_invalid_frames: true
+  
+  # MPJPE 计算模式
+  # "joints_direct": 直接使用 D324 中的关节位置 [99:162] 计算（与训练监督一致）
+  # "joints_mano": 使用关节角度 [0:90] 通过 MANO 计算关节位置（与可视化一致）
+  compute_mode: "joints_mano"
+  
+  # 是否打印左右手有效性诊断（用于排查左右手是否反了）
+  # 数据约定 [0:162]=左 [162:324]=右，trans 非零表示该手有数据
+  debug_hand_validity: true

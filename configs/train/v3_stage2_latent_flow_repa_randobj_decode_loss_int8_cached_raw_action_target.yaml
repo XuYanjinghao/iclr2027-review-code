@@ -1,0 +1,51 @@
+# Ablation: keep the cached V3 Stage-2 backbone and conditioning intact, but
+# perform velocity flow matching over the complete normalized D324 action packet.
+# Sampling stays D324 -> D324; deployment selects the executable D198 prefix
+# only after the FM trajectory reaches its clean endpoint.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  diffusion_target: raw_action
+  latent_dit:
+    # The FM state and velocity field must have the same complete D324 width.
+    latent_dim: 324
+  flow_matching:
+    formulation: velocity
+    solver: euler
+  repa:
+    enabled: false
+    target: null
+
+training:
+  # Global batch size: DataParallel splits it across the selected GPUs.
+  batch_size: 128
+  device_ids: [0]
+  max_steps: 120000
+  # Avoid replaying already-consumed INT8 macroblocks during checkpoint resume.
+  resume_sampler_state: false
+  # Preserve the baseline FM objective, changing only its target space from
+  # the learned D512 action latent to the normalized D324 action packet.
+  loss_weights:
+    action_reconstruction: 0.0
+    flow: 1.0
+    repa: 0.0
+    decode: 0.0
+    smooth: 0.0
+  skip_nonfinite_updates: true
+  max_consecutive_nonfinite_updates: 8
+
+data:
+  train_loader_batch_size: 128
+  stage2_visual_shards:
+    root: /data/coding/v3_stage2_cache/dexjoco_randobj_all_vjepa_int8pt_v1
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_raw_action_target.yaml
+  # Never resume the incompatible clean-action-reconstruction run from v2.
+  output_dir: outputs/v3_stage2_raw_action_d324_flow_matching_int8_cached_v3
+  checkpoint_dir: checkpoints/v3_stage2_raw_action_d324_flow_matching_int8_cached_v3
+  log_dir: logs/v3_stage2_raw_action_d324_flow_matching_int8_cached_v3
+  run_name_prefix: v3_stage2_raw_action_d324_flow_matching_int8_cached_v3
+
+wandb:
+  run_name: null

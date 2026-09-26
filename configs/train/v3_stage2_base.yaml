@@ -1,0 +1,200 @@
+experiment:
+  method: v3_action_representation
+  stage: v3_stage2_latent_flow
+
+common:
+  action_dim: 324
+  state_dim: 324
+  pred_horizon: 30
+  image_size: 384
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last3_layer_sum_mean_v2
+    encoder_depth: 8
+    latent_dim: 512
+    token_count: 30
+    extraction:
+      mode: last_k_mean
+      last_k: 3
+    # This compact export deliberately contains two independent state dicts:
+    # action_encoder_state_dict and action_decoder_state_dict. Stage-2 also
+    # verifies that the decoder's embedded encoder exactly matches this encoder.
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260906_171350/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260906_171350/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3.pt
+    normalization_eps: 1.0e-6
+    action_encoder:
+      action_dim: 324
+      horizon: 30
+      embed_dim: 512
+      part_embed_dim: 32
+      depth: 8
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      output_layer: final
+    action_decoder:
+      horizon: 30
+      max_horizon: 30
+      action_dim: 198
+      target_layout: bimanual_prefix
+      source_hand_dim: 162
+      output_hand_dim: 99
+      decoder_dim: 512
+      depth: 5
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+
+  actor_visual:
+    type: vjepa2_1
+    feature_source: raw_video
+    repo_path: ../weights/V-JEPA2.1/vjepa2
+    weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+    checkpoint_key: ema_encoder
+    freeze: true
+    frames: 2
+    camera_names: [first_person, wrist_left, wrist_right]
+    num_cameras: 3
+    camera_slot_policy: fixed_config_slots
+    fps: 4.0
+    image_size: 384
+    patch_size: 16
+    tubelet_size: 2
+    hidden_dim: 1024
+    spatial_pooling: none
+    projection: none
+
+  state_condition:
+    type: mlp3x_gelu
+    input_dim: 324
+    output_dim: 768
+
+  latent_dit:
+    latent_dim: 512
+    hidden_dim: 768
+    depth: 10
+    heads: 12
+    mlp_ratio: 4.0
+    dropout: 0.0
+    position_encoding: temporal_rope
+    self_attention: bidirectional
+    input_projection: linear
+    output_projection: linear
+    condition:
+      state_injection: adaptive_rmsnorm
+      visual_injection: cross_attention
+      flow_time_injection: adaptive_rmsnorm
+
+  flow_matching:
+    formulation: velocity
+    time_distribution: beta
+    beta_a: 1.5
+    beta_b: 1.0
+    time_scale: 0.999
+    time_offset: 0.001
+    solver: euler
+    num_inference_steps: 10
+
+  repa:
+    enabled: true
+    layer_depth: 4
+    target: clean_normalized_action_latent
+
+data:
+  camera_names: [first_person, wrist_left, wrist_right]
+  require_explicit_action: true
+  load_visual: true
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_d324_v2.json
+  state_statistics_path: dataset/state_normalizer_d324_v2.json
+  temporal_sampling:
+    enabled: true
+    mode: video_action_target_fps
+    video_fps: 4.0
+    action_fps: 30.0
+    max_video_frames: 2
+    window_action_frames: 30
+    window_duration_seconds: 1.0
+    random_window: false
+    enumerate_windows: true
+    window_stride: 30
+    source_fps_fallback: 30.0
+    causal_visual_context: true
+    allow_action_upsampling: true
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+  visual_feature_cache:
+    enabled: false
+  # Use all samples for training; do not construct a validation split/loader.
+  val_ratio: 0.0
+  num_workers: 32
+  multiprocessing_context: fork
+  prewarm_workers_before_accelerator: true
+  train_dataloader_timeout_seconds: 300
+  compact_spawn_state: true
+  worker_task_cache_size: 0
+  worker_intraop_threads: 4
+  video_cache_size: 0
+  episode_cache_size: 0
+  parquet_cache_size: 11
+  preload_parquet_before_workers: true
+  train_loader_batch_size: 8
+  async_batch_prefetch: true
+  async_batch_pin_memory: true
+  async_batch_prefetch_depth: 8
+  persistent_workers: true
+  prefetch_factor: 4
+  train_in_order: false
+  length_bucket:
+    enabled: false
+  pin_memory: false
+  drop_last: true
+  synthetic:
+    enabled: false
+    batch_size: 2
+
+training:
+  # Recalibrate throughput/memory after the H768/L10/H12 DiT reduction.
+  batch_size: 128
+  gradient_accumulation_steps: 1
+  max_steps: 60000
+  base_lr: 1.0e-4
+  weight_decay: 0.05
+  warmup_steps: 500
+  lr_schedule: cosine
+  min_lr: 1.0e-6
+  use_amp: true
+  amp_dtype: bfloat16
+  grad_clip: 1.0
+  ema_decay: 0.9999
+  save_every_steps: 5000
+  # Disable periodic validation entirely.
+  val_every_steps: 0
+  loss_weights:
+    flow: 1.0
+    repa: 0.5
+    # Match V2 Stage-2: supervise decoded action velocity against the target
+    # velocity, masking adjacent pairs that touch padded/invalid frames.
+    smooth: 0.01
+
+wandb:
+  enabled: true
+  project: dexterous-v3-stage2
+  run_name: null
+  init_timeout: 120
+
+runtime:
+  output_dir: outputs/v3_stage2_latent_flow_repa
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa
+  log_dir: logs/v3_stage2_latent_flow_repa
+  create_run_subdir: true
+
+device: auto
+seed: 42

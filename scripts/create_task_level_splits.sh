@@ -1,0 +1,55 @@
+#!/bin/bash
+# 为所有任务级LeRobot数据集创建训练/验证集划分
+# 使用方法: bash scripts/create_task_level_splits.sh
+
+set -e
+
+# 数据集根目录
+DATA_ROOT="/path/to/workspace/processed_data"
+
+# 训练集比例
+TRAIN_RATIO=0.9
+
+# 随机种子
+SEED=42
+
+echo "=========================================="
+echo "创建任务级LeRobot数据集划分"
+echo "=========================================="
+echo "数据集根目录: ${DATA_ROOT}"
+echo "训练集比例: ${TRAIN_RATIO}"
+echo "随机种子: ${SEED}"
+echo ""
+
+# 检查数据集目录是否存在
+if [ ! -d "${DATA_ROOT}" ]; then
+    echo "错误: 数据集目录不存在: ${DATA_ROOT}"
+    exit 1
+fi
+
+# 为所有数据集创建任务级划分
+python scripts/create_task_level_splits.py \
+    --dataset_paths \
+        "${DATA_ROOT}/ARCTIC" \
+        "${DATA_ROOT}/DexYCB" \
+        "${DATA_ROOT}/H2O" \
+        "${DATA_ROOT}/HOI4D" \
+        "${DATA_ROOT}/HOT3D" \
+        "${DATA_ROOT}/TACO" \
+    --train_ratio ${TRAIN_RATIO} \
+    --seed ${SEED}
+
+echo ""
+echo "=========================================="
+echo "划分创建完成！"
+echo "=========================================="
+echo ""
+echo "每个任务子目录下都已生成 train_val_split.json 文件"
+echo "例如："
+echo "  - ${DATA_ROOT}/ARCTIC/task_xxx/train_val_split.json"
+echo "  - ${DATA_ROOT}/DexYCB/task_xxx/train_val_split.json"
+echo "  - ..."
+echo ""
+echo "现在可以开始训练了："
+echo "  bash scripts/run_train_stage1.sh"
+echo "=========================================="

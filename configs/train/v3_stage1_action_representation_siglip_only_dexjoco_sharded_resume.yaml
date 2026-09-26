@@ -1,0 +1,7 @@
+extends: v3_stage1_action_representation_siglip_only_dexjoco_sharded.yaml
+
+# Recovery-only override. Async prefetch can place a checkpoint's sampler cursor
+# inside a 24-chunk optimizer pool; restart sampling at a complete pool boundary
+# while restoring model, optimizer, scheduler, scaler, and global step.
+training:
+  resume_sampler_state: false

@@ -1,0 +1,16 @@
+source_config: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss.yaml
+output_root: /data/coding/v3_stage2_cache/dexjoco_randobj_all_vjepa_int8pt_v1
+resume_relocated_contract: true
+expected_cache_identity: dexjoco_randobj_v3_dense_bdbcd36cf2ec743b_int8pt_v1
+
+# New-server local override: preserve extraction semantics while exposing all
+# five physical A100 GPUs to the single DataParallel extraction process.
+records_per_shard: 512
+batch_size: 128
+decode_batch_size: 8
+decode_workers: 24
+prefetch_factor: 2
+decode_threads: 1
+min_free_gb: 100
+device: cuda
+device_ids: [0, 1, 2, 3, 4]

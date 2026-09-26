@@ -1,0 +1,56 @@
+checkpoint_path:
+  - checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260910_131832/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260910_131832_20260911_014138/checkpoint_step_120000.pth
+max_parallel_checkpoints: 1
+gpu_ids: [1]
+evaluation_gpu_ids: [1]
+evaluation_cpu_affinity:
+  1: 24-35,72-83
+max_parallel_evaluations: 4
+cpu_affinity: 24-35,72-83
+demo_path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+policy_config: infer/configs/v3_stage2_latent_flow_repa_randobj_decode_loss_raw_video.yaml
+config_set: rand_obj
+required_asset_sha256:
+  dataset/action_normalizer_dexjoco_absolute_d324_v1.json: 69ba0cdf03c5c166dae3b1887011892ac58ba5db909458e59fabb5f9b5d656a4
+  dataset/state_normalizer_dexjoco_randobj_all_d324_v2.json: 9ca8cfec64856851320cbb3caa6d97805f1f29d0572bfb0108a424f9b5d656a4
+  runtime/v3_latent_stats/v3_action_latent_stats_k2_randobj_all.encoder_f0ad7059.pt: 2e9833def2f7ff66e9bf499471e28fe5be1bb6945a16c0b482466fe58c84e1ea
+  checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260910_131832/v3_action_representation_with_decoder.pth: 4f0071019016dae16ac7b3915e1a5ba8b0b2c8079e38d35321bb1088c6ade914
+  ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt: 7ea9b7cb4a75d10644a8a8d42cff9e177b10dca8f02173f0eaf2b0bed82838c6
+tasks:
+  - click_mouse
+  - fold_glasses
+  - hammer_nail
+  - pick_bucket
+  - pinch_tongs
+  - water_plant
+  - bimanual_assembly
+  - bimanual_hanoi
+  - bimanual_microwave_cook
+  - bimanual_photograph
+  - bimanual_unlock_ipad
+test_mode: standard
+seeds: [0]
+runs_per_seed: 50
+return_horizon: 0
+execution_mode: strict_rtc
+controller_hz: 30
+policy_hz: 30
+rtc_strategy: pi_vjp
+rtc_execute_horizon: 8
+max_rtc_delay_steps: 12
+rtc_prefix_attention_schedule: exp
+rtc_max_guidance_weight: 5.0
+latency_safety_margin_ms: 40
+action_interval_ms: 0
+action_interpolation_steps: 1
+max_steps_per_episode: 0
+randomize_dynamics: false
+zero_proprio: false
+record_video: true
+trust_legacy_checkpoint_normalizer: false
+allow_mismatched_checkpoint_normalizer: false
+device: cuda
+use_amp: true
+mujoco_gl: egl
+output_root: outputs/simulation_batch_linux_formal_20260912_p4_video
+batch_name: ''

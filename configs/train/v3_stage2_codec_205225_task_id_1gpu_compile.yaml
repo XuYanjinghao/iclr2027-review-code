@@ -1,0 +1,32 @@
+# Add the task-ID conditioning from the 20260911 task-ID checkpoint to the
+# 20260917_205225 single-GPU 120K baseline. All other settings are inherited.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_dit:
+    condition:
+      task_id_injection: global_condition_residual
+  task_id_conditioning:
+    enabled: true
+    task_ids:
+      - click_mouse
+      - fold_glasses
+      - hammer_nail
+      - pick_bucket
+      - pinch_tongs
+      - water_plant
+      - bimanual_assembly
+      - bimanual_hanoi
+      - bimanual_microwave_cook
+      - bimanual_photograph
+      - bimanual_unlock_ipad
+    injection: global_condition_residual
+    initialization: zeros
+    unknown_task_policy: error
+
+runtime:
+  config_path: configs/train/v3_stage2_codec_205225_task_id_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_codec_205225_task_id_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_codec_205225_task_id_1gpu_compile
+  log_dir: logs/v3_stage2_codec_205225_task_id_1gpu_compile
+  run_name_prefix: v3_stage2_codec_205225_task_id_1gpu_compile

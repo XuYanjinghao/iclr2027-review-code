@@ -1,0 +1,68 @@
+# Pure action-only masked autoencoder used as the Stage-1 representation ablation
+# for v3_stage2_base.yaml.  The temporary decoder reconstructs all D324 inputs;
+# only the encoder export is carried into production-decoder training.
+extends: v3_stage1_action_representation_all_human_factorized.yaml
+
+experiment:
+  ablation: action_mae_only
+
+model:
+  v3_encoder:
+    action:
+      # Match the latent extraction requested by v3_stage2_base.
+      layer_aggregation:
+        enabled: true
+        last_k: 3
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+    action_mae:
+      velocity_weight: 0.05
+      mask:
+        modes: [temporal_span, temporal_part_block]
+        ratio: 0.5
+        temporal_span_frames: 4
+
+  # Training-only head.  It is intentionally absent from encoder and codec
+  # exports; the downstream production decoder remains D198.
+  action_mae_decoder:
+    horizon: 30
+    max_horizon: 30
+    action_dim: 324
+    target_layout: full
+    decoder_dim: 512
+    depth: 4
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+
+data:
+  load_visual: false
+  visual_feature_cache:
+    enabled: false
+
+training:
+  # Match the V3 Stage-1 baseline optimizer batch exactly; only the pretraining
+  # objective and absence of visual input differ in this ablation.
+  batch_size: 1536
+  gradient_accumulation_steps: 1
+  # The human corpus provides 7,238 full optimizer batches per pass. Five
+  # passes let the explicit 30K-step cap, rather than the epoch budget, decide
+  # the stopping point.
+  epochs: 5
+  max_steps: 30000
+  loss_weights:
+    siglip: 0.0
+    ibot: 0.0
+    action_mae: 1.0
+
+wandb:
+  project: dexterous-v3-stage1-action-mae
+
+runtime:
+  config_path: configs/train/v3_stage1_action_mae.yaml
+  output_dir: outputs/v3_stage1_action_mae
+  checkpoint_dir: checkpoints/v3_stage1_action_mae
+  log_dir: logs/v3_stage1_action_mae
+  create_run_subdir: false
+  run_name_prefix: v3_stage1_action_mae

@@ -1,0 +1,15 @@
+# Table-2 deployment profile: exact checkpoint-native 384x384 RGB geometry.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_raw_video.yaml
+
+simulation:
+  deployment:
+    inference_only: true
+  inference_compile:
+    enabled: true
+    mode: max-autotune
+    fullgraph: false
+    dynamic: false
+    input_image_size: 384
+    # Table 2 times the normal policy path, not strict RTC/VJP. The benchmark's
+    # 10 normal warmups compile the exact graph under test.
+    startup_strict_warmup: false

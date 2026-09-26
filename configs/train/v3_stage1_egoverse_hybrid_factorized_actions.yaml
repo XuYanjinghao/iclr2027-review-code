@@ -1,0 +1,34 @@
+extends: v3_stage1_action_representation.yaml
+
+# Action-only source used by build_v3_factorized_action_shards.py.  It must
+# expose every hybrid episode/window in the same 30-frame stride order as the
+# visual run extractor.  No video is decoded by this configuration.
+data:
+  dataset_paths:
+    - name: EgoVerse
+      path: /data/archive/anonymous/processed_data/EgoVerse_human_hybrid_384_video_v1
+      required_data_schema: d324_state_action_camera_v4
+      camera_names: [first_person]
+      statistics_path: dataset/action_normalizer_egoverse_absolute_d324_v1.json
+  load_visual: false
+  require_explicit_action: true
+  augment: false
+  val_ratio: 0.0
+  global_episode_index: true
+  # Sidecar assembly must expose every episode cached by the visual extractor,
+  # including episodes tagged val in their original task metadata.
+  disable_episode_split: true
+  lazy_episode_index: true
+  lazy_temporal_windows: true
+  video_cache_size: 0
+  episode_cache_size: 0
+  parquet_cache_size: 2
+  fixed_subset:
+    enabled: false
+  visual_feature_cache:
+    enabled: false
+  sharded_records:
+    enabled: false
+
+training:
+  batch_size: 1

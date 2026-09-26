@@ -1,0 +1,21 @@
+extends: v3_stage1_action_representation.yaml
+
+model:
+  v3_encoder:
+    visual:
+      feature_source: precomputed
+
+data:
+  visual_feature_cache:
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa2_1_vitl384_final_layer_4fps_f4_grid24_fp16
+    format: dense
+    granularity: window
+    missing_policy: error
+    strict_metadata: true
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_cached
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_cached
+  log_dir: logs/v3_stage1_action_representation_cached

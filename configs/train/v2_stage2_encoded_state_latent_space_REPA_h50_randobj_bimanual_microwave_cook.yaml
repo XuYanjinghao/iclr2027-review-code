@@ -1,0 +1,23 @@
+# Single-task REPA-H50 training on DexJoCo rand_obj: bimanual_microwave_cook.
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook
+
+data:
+  actor_stride: 1
+  dataset_groups:
+    - name: DexJoCo-DexHand-v2-randobj-bimanual-microwave-cook
+      robot_id: dexhand
+      task_filter: [bimanual_microwave_cook]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+
+training:
+  # EMA checkpoint 不含 optimizer 等训练状态；同 step 的完整 checkpoint 会同时恢复 EMA 状态。
+  resume_checkpoint: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_bimanual_microwave_cook_20260812_005128/checkpoint_step_90000.pth

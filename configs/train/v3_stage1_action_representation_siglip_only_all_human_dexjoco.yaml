@@ -1,0 +1,18 @@
+extends: v3_stage1_action_representation_all_human_dexjoco_factorized.yaml
+
+# SigLIP-only ablation over the complete EgoDex + EgoVerse + DexJoCo mixture.
+experiment:
+  ablation: siglip_only
+
+training:
+  # Keep the full-mixture sample budget and three-epoch schedule while
+  # disabling only the action self-distillation objective.
+  max_steps: 21774
+  loss_weights:
+    siglip: 1.0
+    ibot: 0.0
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_all_human_dexjoco
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_all_human_dexjoco
+  log_dir: logs/v3_stage1_action_representation_siglip_only_all_human_dexjoco

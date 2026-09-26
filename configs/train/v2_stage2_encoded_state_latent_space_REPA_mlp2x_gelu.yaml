@@ -1,0 +1,31 @@
+# Encoded State -> Latent Space + REPA 的条件连接器消融。
+#
+# 唯一的模型机制变化：intent/actor 的 Stage-1 fused tokens 不再经过 Q-Former，
+# 而是逐 token 经过 LLaVA 风格的 Linear -> GELU -> Linear 投影。MLP 不做 token
+# 压缩，padding validity 会继续传给 DiT cross-attention；其余设置继承 REPA h16 实验。
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_mlp2x_gelu.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_mlp2x_gelu_h16
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_mlp2x_gelu_h16
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_mlp2x_gelu_h16
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_mlp2x_gelu_h16
+
+model:
+  condition_adapters:
+    intent_adapter:
+      enabled: true
+      type: mlp2x_gelu
+      # LLaVA 风格的两层 projector；输入、隐藏和输出均保持 Stage-1 的 D512。
+      hidden_dim: 512
+      dropout: 0.0
+      bias: true
+    actor_adapter:
+      enabled: true
+      type: mlp2x_gelu
+      hidden_dim: 512
+      dropout: 0.0
+      bias: true
+      # 与 Q-Former 基线一致，actor 条件末尾仍保留 robot identity token。
+      append_robot_token: true

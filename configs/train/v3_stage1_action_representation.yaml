@@ -1,0 +1,215 @@
+experiment:
+  method: v3_action_representation
+  stage: v3_stage1_pretrain
+
+common:
+  action_dim: 324
+  pred_horizon: 30
+  image_size: 384
+
+model:
+  v3_encoder:
+    visual:
+      type: vjepa2_1
+      feature_source: raw_video
+      repo_path: ../weights/V-JEPA2.1/vjepa2
+      weights_path: ../weights/V-JEPA2.1/ViT-L16/vjepa2_1_vitl_dist_vitG_384.pt
+      checkpoint_key: ema_encoder
+      freeze_backbone: true
+      image_size: 384
+      patch_size: 16
+      tubelet_size: 2
+      output_dim: 1024
+      spatial_pooling: none
+      max_frames_per_forward: 4
+      layer_aggregation:
+        enabled: false
+      v3_cache_identity:
+        representation_version: dexterous_mapping_v3_dense_visual_final_layer_v1
+        video_fps: 4.0
+        window_frames: 4
+        tubelet_size: 2
+        spatial_grid: 24
+        output_dim: 1024
+        dtype: float16
+        camera: first_person
+    action:
+      action_dim: 324
+      horizon: 30
+      frame_rate: 30
+      tokenization: frame
+      t_patch: 1
+      embed_dim: 512
+      output_layer: final
+      part_embed_dim: 32
+      depth: 8
+      num_heads: 8
+      mlp_ratio: 4.0
+      dropout: 0.1
+      # RAEv2-style latent extraction: aggregate the last K action-tower layers
+      # before alignment, decoder training, export, and downstream generation.
+      layer_aggregation:
+        enabled: true
+        last_k: 2
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+    alignment:
+      pooling: map
+      loss: pairwise_sigmoid
+      video_dim: 1024
+      action_dim: 512
+      projection_dim: 512
+      num_heads: 8
+      logit_scale_init: 10.0
+      logit_bias_init: -10.0
+      ignore_same_task_negatives: true
+    ibot:
+      prototype_count: 8192
+      head_hidden_dim: 2048
+      bottleneck_dim: 256
+      student_temperature: 0.1
+      teacher_temperature_start: 0.04
+      teacher_temperature: 0.07
+      teacher_temperature_warmup_steps: 30000
+      teacher_center_momentum: 0.9
+      ema_momentum: 0.996
+      ema_momentum_end: 1.0
+      mask:
+        modes: [temporal_span, temporal_part_block]
+        ratio: 0.5
+        temporal_span_frames: 4
+  action_decoder:
+    horizon: 30
+    max_horizon: 30
+    # Keep the D324 packet as the action-encoder input, but decode only the
+    # executable MANO-D99 prefix of each D162 hand.  The trailing 63 joint
+    # positions remain auxiliary representation-learning inputs/targets.
+    action_dim: 198
+    target_layout: bimanual_prefix
+    source_hand_dim: 162
+    output_hand_dim: 99
+    decoder_dim: 512
+    depth: 5
+    num_heads: 8
+    mlp_ratio: 4.0
+    dropout: 0.1
+
+data:
+  camera_names: [first_person]
+  require_explicit_action: true
+  load_visual: true
+  # Aggregate per-task JSON indexes once, then route episodes/windows lazily
+  # through a compact dataset-root binary mmap on subsequent processes.
+  global_episode_index: true
+  lazy_episode_index: true
+  lazy_temporal_windows: true
+  dataset_paths:
+    # - name: EgoDex
+    #   path: /data/archive/anonymous/processed_data/EgoDex_384_d324_camera_v3
+    #   required_data_schema: d324_state_action_camera_v4
+    #   statistics_path: dataset/action_normalizer_egodex_absolute_d324_v1.json
+    # - name: EgoVerse
+    #   path: /data/archive/anonymous/processed_data/EgoVerse_384_semantic20_v1
+    #   required_data_schema: d324_state_action_camera_v4
+    #   statistics_path: dataset/action_normalizer_egoverse_absolute_d324_v1.json
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  temporal_sampling:
+    enabled: true
+    mode: video_action_target_fps
+    video_fps: 4.0
+    action_fps: 30.0
+    max_video_frames: 4
+    window_action_frames: 30
+    window_duration_seconds: 1.0
+    random_window: false
+    enumerate_windows: true
+    window_stride: 30
+    source_fps_fallback: 30.0
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+  visual_feature_cache:
+    enabled: false
+  val_ratio: 0.1
+  # Tuned on the high-throughput V3 Stage-1 path. Sixteen workers keep enough
+  # 64-sample chunks in flight without wasting host memory on duplicate state.
+  num_workers: 16
+  max_num_workers: 16
+  # Reuse the proven v2/native44 worker lifecycle: fork and start workers
+  # before the parent initializes CUDA, the model, or W&B.
+  multiprocessing_context: fork
+  prewarm_workers_before_accelerator: true
+  train_dataloader_timeout_seconds: 300
+  compact_spawn_state: true
+  worker_task_cache_size: 0
+  worker_intraop_threads: 4
+  # Match native44's bounded per-worker caches. Dense V3 windows are visited
+  # once per shuffled epoch, so retaining complete episodes has no useful hit
+  # rate and multiplies memory across workers.
+  video_cache_size: 0
+  episode_cache_size: 0
+  parquet_cache_size: 11
+  preload_parquet_before_workers: true
+  # Twenty-four worker chunks form the full 1536-sample SigLIP negative pool. This
+  # avoids both tiny-chunk IPC overhead and full-batch worker tail stalls.
+  train_loader_batch_size: 64
+  async_batch_prefetch: true
+  async_batch_pin_memory: true
+  async_batch_prefetch_depth: 8
+  persistent_workers: true
+  prefetch_factor: 2
+  # All V3 windows have the same 30-step action / 2x576-token visual shape.
+  # Bucketing by the original physical episode length only clusters expensive
+  # windows together and does not reduce padding.
+  length_bucket:
+    enabled: false
+  # Training is already shuffled, so allow completed worker batches to bypass
+  # a slow batch instead of starving the GPU behind ordered delivery.
+  train_in_order: false
+  pin_memory: true
+  drop_last: true
+  synthetic:
+    enabled: false
+    batch_size: 2
+
+training:
+  # Keep the full SigLIP negative pool in one optimizer step. Gradient
+  # accumulation is not equivalent for this cross-sample objective.
+  # Real INT8-shard calibration on the A100 80GB is stable at 75.53 GiB for
+  # batch 1536; the next 64-aligned candidate (1600) OOMs.
+  batch_size: 1536
+  max_steps: 500000
+  gradient_accumulation_steps: 1
+  base_lr: 2.0e-4
+  weight_decay: 0.05
+  warmup_steps: 1000
+  lr_schedule: cosine
+  min_lr: 2.0e-6
+  use_amp: true
+  amp_dtype: bfloat16
+  grad_clip: 1.0
+  step_profiler:
+    enabled: true
+    profile_freq: 20
+    warmup_steps: 5
+    sync_cuda: true
+    log_to_wandb: true
+    log_memory: true
+  save_every_steps: 10000
+  val_every_steps: 10000
+  loss_weights:
+    siglip: 1.0
+    ibot: 1.0
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation
+  checkpoint_dir: checkpoints/v3_stage1_action_representation
+  log_dir: logs/v3_stage1_action_representation
+  create_run_subdir: true
+
+device: auto
+seed: 42

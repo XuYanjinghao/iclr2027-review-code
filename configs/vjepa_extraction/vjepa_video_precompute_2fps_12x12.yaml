@@ -1,0 +1,7 @@
+extends: vjepa_video_precompute_2fps_8x8.yaml
+
+visual_token_pooling:
+  spatial_grid: 12
+
+output:
+  cache_dir: vjepa2_1_vitl384_2fps_f64_grid12_fp16

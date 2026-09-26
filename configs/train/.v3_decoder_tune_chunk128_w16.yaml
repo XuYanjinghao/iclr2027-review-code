@@ -1,0 +1,9 @@
+extends: v3_stage1_action_decoder.yaml
+
+data:
+  num_workers: 16
+  max_num_workers: 16
+  train_loader_batch_size: 128
+  prefetch_factor: 4
+  async_batch_prefetch_depth: 16
+

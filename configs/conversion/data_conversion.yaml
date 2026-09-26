@@ -1,0 +1,67 @@
+# 统一数据集转换配置文件。
+#
+# 运行命令：
+#   python -m dataset.converter.convert_all_datasets --config configs/conversion/data_conversion.yaml
+#
+# 命令行参数仍然可以覆盖本文件中的配置，例如：
+#   python -m dataset.converter.convert_all_datasets --config configs/conversion/data_conversion.yaml --datasets DexJoCo --dry_run
+
+# 支持的数据集名称：TACO、ARCTIC、DexYCB、HOI4D、H2O、HOT3D_Aria、DexJoCo、all。
+# 可写成 YAML 列表，也可写成用空格/逗号/顿号分隔的单行字符串。
+datasets:
+  - TACO、 H2O
+
+paths:
+  input_base_dir: ../data
+  output_base_dir: ../processed_data_384_fullcamera_d324_state_action_v2
+  mano_model_path: ../weights/MANO
+
+  # 可选的单数据集路径覆盖。
+  # 如果某个数据集不在 input_base_dir/output_base_dir 的默认子目录下，再在这里单独指定。
+  input_path: {}
+  output_path: {}
+
+common:
+  # 输出视频为正方形分辨率。可以写 224，也可以写 "224x224"。
+  resolution: 384
+  fps: 30.0
+
+  # auto 会在多任务、多 worker 时优先选择全局 episode 调度。
+  # 每个 worker 内部的 PyTorch/OpenCV/BLAS 线程默认限制为 1，避免嵌套并行。
+  num_workers: 32
+  parallel_mode: auto
+
+  resume: true
+  dry_run: false
+  skip_on_error: false
+  apply_camera_alignment: false
+  apply_augmentation: false
+
+  start_from_dataset:
+  start_from_task:
+
+hot3d:
+  use_test_split: false
+
+dexjoco:
+  allegro_model_path: ./assets/robots/wonik_allegro
+  download_allegro_model: false
+  overwrite_model: false
+
+  subsets:
+    - dexjoco_lerobot_datasets
+    - dexjoco_lerobot_datasets_rand_full
+
+  # 如果只想转换部分任务，把这里改成任务列表，例如：
+  # tasks:
+  #   - pick_bucket
+  #   - bimanual_assembly
+  tasks:
+
+  # smoke test 时可以限制 episode/帧数；全量转换时保持空值。
+  max_episodes_per_task:
+  max_frames_per_episode:
+  skip_videos: false
+
+  # 每个 worker 缓存多少个源 task parquet 表；设为 0 表示关闭缓存。
+  parquet_cache_size: 1

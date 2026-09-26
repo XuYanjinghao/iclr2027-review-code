@@ -1,0 +1,34 @@
+# Online-RGB deployment profile for the all-task rand_obj V3 policy.
+# It is also valid for checkpoints trained from INT8 visual shards: the
+# checkpoint contains the same policy graph and online evaluation supplies RGB.
+extends: ../../configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss.yaml
+
+model:
+  actor_visual:
+    feature_source: raw_video
+
+data:
+  load_visual: true
+  visual_feature_cache:
+    enabled: false
+  stage2_visual_shards:
+    enabled: false
+
+simulation:
+  runner_mode: v3_stage2
+  visual_mode: rgb
+  rgb_key: model
+  proprio_space: mano_d324
+  action_space: mano_d324
+  inference_compile:
+    enabled: true
+    mode: reduce-overhead
+    fullgraph: false
+    dynamic: false
+    input_image_size: 640
+  inference_profiling:
+    # Disable CUDA event collection/synchronization in throughput evaluation.
+    enabled: false
+    warmup: 3
+    log_every: 20
+    window_size: 100

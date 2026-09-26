@@ -1,0 +1,40 @@
+# Decoder-only training on the independently materialized DexJoCo D324 data
+# expressed in the fixed first-person OpenCV camera coordinate frame.
+extends: v3_stage1_action_decoder.yaml
+
+model:
+  v3_encoder:
+    action:
+      layer_aggregation:
+        enabled: true
+        last_k: 2
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+data:
+  load_visual: false
+  dataset_paths:
+    - name: DexJoCoCamera
+      path: outputs/datasets/DexJoCo-Datasets-LeRobot-first-person-camera-d324-v1
+      required_data_schema: d324_state_action_camera_frame_v1
+      statistics_path: outputs/datasets/DexJoCo-Datasets-LeRobot-first-person-camera-d324-v1/action_normalizer_first_person_camera_absolute_d324_v1.json
+  statistics_path: outputs/datasets/DexJoCo-Datasets-LeRobot-first-person-camera-d324-v1/action_normalizer_first_person_camera_absolute_d324_v1.json
+  action_normalizer:
+    representation: absolute_d324
+    normalization: quantile
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_representation_siglip_only/v3_stage1_action_representation_siglip_only_20260906_235803/checkpoint_step_10000.pth
+  resume_checkpoint: null
+
+runtime:
+  output_dir: outputs/v3_action_decoder_camera_d324_last2
+  checkpoint_dir: checkpoints/v3_action_decoder_camera_d324_last2
+  log_dir: logs/v3_action_decoder_camera_d324_last2
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder_camera_d324_last2
+
+wandb:
+  project: dexterous-v3-decoder
+  run_name: null

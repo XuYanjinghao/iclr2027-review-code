@@ -1,0 +1,28 @@
+# Fast single-GPU Stage-2 run for the paired 20260915_133836 action codec.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260915_133836/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260915_133836/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_20260915_133836.pt
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes one physical GPU as local device 0.
+  device_ids: [0]
+  torch_compile:
+    enabled: true
+    mode: reduce-overhead
+    fullgraph: false
+    dynamic: false
+    suppress_errors: true
+    max_fusion_size: 16
+    persistent_reductions: false
+    eager_visual_rms_norm: true
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260915_133836_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260915_133836_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260915_133836_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260915_133836_1gpu_compile
+  run_name_prefix: v3_stage2_last3_20260915_133836_1gpu_compile

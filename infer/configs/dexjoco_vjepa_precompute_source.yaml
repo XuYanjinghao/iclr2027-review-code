@@ -1,0 +1,15 @@
+﻿extends: ../../configs/train/v2_stage1_pretrain.yaml
+
+runtime:
+  config_path: infer/configs/dexjoco_vjepa_precompute_source.yaml
+
+data:
+  dataset_paths:
+    - ../processed_data_384/DexJoCo-Datasets-LeRobot-converted
+  visual_feature_cache:
+    enabled: false
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_2fps
+    format: pooled
+    missing_policy: error
+    strict_metadata: true

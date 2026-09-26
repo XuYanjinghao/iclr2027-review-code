@@ -1,0 +1,18 @@
+# Deployment profile for the standalone native latent DP-T checkpoint.
+# This route uses raw46 proprioception and raw RGB directly; it must not use
+# the demo-conditioned v2_stage2 backend.
+extends:
+  - ../../configs/train/dexjoco_dp_t_native44_latent_noise.yaml
+
+simulation:
+  runner_mode: dexjoco_dp_t_native44
+  visual_mode: rgb
+  rgb_key: model
+  proprio_space: dexjoco_native_raw46
+  action_space: dexjoco_native_raw44
+
+inference:
+  num_inference_steps: 10
+  # Compatibility only for checkpoints trained before latent standardization.
+  # New checkpoints carry their per-channel normalizer and do not use clipping.
+  legacy_latent_sample_clip_value: 6.0

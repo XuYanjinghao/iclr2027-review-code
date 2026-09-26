@@ -1,0 +1,59 @@
+# Phase 2 of the action-MAE ablation: freeze the exported MAE encoder and train
+# the same D198 production decoder used by the V3 Stage-2 baseline.
+extends: v3_stage1_action_mae.yaml
+
+experiment:
+  stage: v3_decoder_train
+  ablation: action_mae_production_decoder
+
+data:
+  load_visual: false
+  # Decoder fitting is deliberately robot-only. Human shards are used only to
+  # learn the MAE encoder in phase 1.
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  sharded_records:
+    enabled: false
+    sources: []
+  num_workers: 32
+  max_num_workers: 32
+  train_loader_batch_size: 128
+  prefetch_factor: 4
+  pin_memory: false
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_mae/v3_action_encoder_only.pth
+  resume_checkpoint: null
+  max_samples: null
+  epochs: null
+  batch_size: 512
+  max_steps: 100000
+  save_every_steps: 25000
+  decoder_latent_noise:
+    enabled: true
+    normalization: feature_stats
+    distribution: uniform
+    tau: 0.05
+    clean_probability: 0.25
+    warmup_steps: 5000
+    eps: 1.0e-5
+  # These representation objectives are inactive in v3_decoder_train. Keep the
+  # legacy values required by the existing decoder-stage config contract.
+  loss_weights:
+    siglip: 1.0
+    ibot: 1.0
+    action_mae: 0.0
+
+wandb:
+  project: dexterous-v3-action-mae-decoder
+
+runtime:
+  config_path: configs/train/v3_stage1_action_mae_production_decoder.yaml
+  output_dir: outputs/v3_action_mae_production_decoder
+  checkpoint_dir: checkpoints/v3_action_mae_production_decoder
+  log_dir: logs/v3_action_mae_production_decoder
+  create_run_subdir: false
+  run_name_prefix: v3_action_mae_production_decoder

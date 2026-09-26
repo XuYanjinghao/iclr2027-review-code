@@ -1,0 +1,43 @@
+# Stage-2 pick_bucket using the native44/action-block Stage-1 graph for target
+# windows only. Intent and actor continue to use the parent Stage-1 graph.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_target_native44.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_target_native44
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_target_native44
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_target_native44
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_target_native44
+
+model:
+  # The native44 checkpoint emits 300 target tokens (12 groups x 25 blocks)
+  # with a 128-wide post-fusion bottleneck. Target latents are passed directly
+  # to Stage-2 without RAE-style mean/variance normalization.
+  target_encoder:
+    dim: 512
+    action_encoder:
+      type: transformer_mae
+      action_space: human_mano
+      action_dim: 324
+      dim: 512
+      depth: 8
+      num_heads: 8
+      t_patch: 2
+      mask_scaffold_enabled: true
+      support_bimanual: true
+      dropout: 0.1
+    fusion:
+      type: action_query_cross_attention
+      depth: 2
+      num_heads: 8
+      dropout: 0.1
+    latent_bottleneck:
+      enabled: true
+      output_dim: 128
+      pre_norm: true
+      post_norm: false
+    policy_tokens: auto
+
+training:
+  stage2:
+    target_stage1_checkpoint: checkpoints/v2_stage1_action_block_native44/v2_stage1_action_block_native44_20260817_045954/ema_checkpoint_step_80000.pth

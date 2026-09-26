@@ -1,0 +1,67 @@
+# Randobj-only V3 Stage-2 training from visual-only V-JEPA INT8 shards.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder/v3_action_decoder_tuned_bs512_20260905_103221/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder/v3_action_decoder_tuned_bs512_20260905_103221/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_randobj_all_tuned_bs512.pt
+  actor_visual:
+    # The shard reader transfers INT8 + FP16 scales and dequantizes on GPU.
+    feature_source: dense_cache
+
+data:
+  # Actions/states still come from the canonical parquet dataset. Raw videos
+  # are never opened by this training configuration.
+  load_visual: false
+  visual_feature_cache:
+    enabled: false
+  stage2_visual_shards:
+    enabled: true
+    root: ../v3_stage2_cache/dexjoco_randobj_all_vjepa_int8pt_v1
+    expected_cache_identity: dexjoco_randobj_v3_dense_bdbcd36cf2ec743b_int8pt_v1
+    max_open_shards: 4
+    verify_sample_identity: true
+    # Four shards provide ~7 seconds of GPU work while the next ~3.6 GB group
+    # is read sequentially into page cache in the background.
+    macroblock_shards: 4
+    read_ahead: true
+  # Supply one complete optimizer batch per loader result. Eight fork workers
+  # can keep complete B128 batches queued while each worker reuses four mmaps.
+  train_loader_batch_size: 128
+  num_workers: 8
+  prefetch_factor: 2
+  persistent_workers: true
+  train_in_order: true
+  pin_memory: true
+  # H2D is only ~6 ms. The former extra Python future queue retained transient
+  # CUDA allocations and made reserved memory grow until allocator collection.
+  async_batch_prefetch: false
+  async_batch_pin_memory: false
+  async_batch_prefetch_depth: 1
+
+training:
+  # One optimizer update consumes one complete B128 loader batch.
+  max_steps: 120000
+  batch_size: 128
+  gradient_accumulation_steps: 1
+  save_every_steps: 5000
+  # Disable high-frequency CUDA synchronization after the baseline profile.
+  torch_compile:
+    enabled: true
+    mode: reduce-overhead
+    fullgraph: false
+    dynamic: false
+    suppress_errors: true
+  step_profiler:
+    enabled: false
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_tuned_bs512.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_tuned_bs512
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_tuned_bs512
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_tuned_bs512
+  run_name_prefix: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_tuned_bs512
+
+wandb:
+  run_name: null

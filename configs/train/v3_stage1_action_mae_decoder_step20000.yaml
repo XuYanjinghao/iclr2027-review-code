@@ -1,0 +1,30 @@
+# Production D198 decoder fitted on DexJoCo for the 20K action-MAE encoder.
+extends: v3_stage1_action_decoder_last3.yaml
+
+experiment:
+  ablation: action_mae_encoder_step20000_decoder
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_mae/checkpoint_step_20000.pth
+  resume_checkpoint: null
+  max_steps: 30000
+  save_every_steps: 10000
+  warmup_steps: 300
+  decoder_latent_noise:
+    warmup_steps: 1500
+
+data:
+  num_workers: 16
+  max_num_workers: 16
+
+wandb:
+  project: dexterous-v3-action-mae-decoder
+  run_name: v3_action_mae_decoder_step20000_30k
+
+runtime:
+  config_path: configs/train/v3_stage1_action_mae_decoder_step20000.yaml
+  output_dir: outputs/v3_action_mae_decoder_step20000
+  checkpoint_dir: checkpoints/v3_action_mae_decoder_step20000
+  log_dir: logs/v3_action_mae_decoder_step20000
+  create_run_subdir: false
+  run_name_prefix: v3_action_mae_decoder_step20000

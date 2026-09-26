@@ -1,0 +1,14 @@
+extends: v3_stage1_action_representation_human_sharded.yaml
+
+# Per-token symmetric INT8 copy of the existing FP16 shards. Shard IDs, row
+# IDs and sample order are unchanged; dequantization happens only after H2D.
+data:
+  sharded_records:
+    root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+    index_path: runtime/v3_fixed_subsets/egodex_egoverse_500h_seed42_int8_sharded.parquet
+    expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_human_int8_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_human_int8_sharded
+  log_dir: logs/v3_stage1_action_representation_human_int8_sharded

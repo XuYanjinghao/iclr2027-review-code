@@ -1,0 +1,8 @@
+extends: v3_stage1_action_representation_siglip_only_large.yaml
+
+# Recovery-only override for the run interrupted by staging-cache eviction at
+# step 676.  Async DataLoader prefetch advances the saved sampler cursor beyond
+# the optimizer step, so restart sampling at a complete optimizer-pool boundary
+# while restoring model, optimizer, scheduler, scaler, and global_step=500.
+training:
+  resume_sampler_state: false

@@ -1,0 +1,14 @@
+source_config: infer/configs/dexjoco_vjepa_precompute_source.yaml
+
+cache_layout: dataset_root
+cache_dir: vjepa_feature_cache_2fps
+feature_formats: [pooled]
+dtype: float16
+pad_to_max_tokens: true
+batch_size: 1
+overwrite: false
+resume_from_missing: true
+
+splits: [val]
+device: cuda
+manifest_name: manifest.jsonl

@@ -1,0 +1,18 @@
+# Closed-loop deployment profile for the standalone DexJoCo DP-T baseline.
+extends:
+  - ../../configs/train/dexjoco_dp_t_d324.yaml
+
+simulation:
+  runner_mode: dexjoco_dp_t
+  visual_mode: rgb
+  rgb_key: model
+
+inference:
+  # Deterministic DDIM (eta=0). Ten inference steps keep generation inside the
+  # eight-action execution window; the checkpoint was trained on the same
+  # 100-step diffusion noise schedule.
+  num_inference_steps: 10
+  # Ensemble overlapping asynchronous chunks as in the DexJoCo evaluation
+  # protocol. A small decay keeps older predictions useful while favoring the
+  # chunk generated from the freshest observation.
+  temporal_ensemble_decay: 0.01

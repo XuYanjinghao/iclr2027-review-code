@@ -1,0 +1,30 @@
+extends: v3_stage1_action_representation_siglip_only.yaml
+
+# Data-scale ablation for the 2026-09-06 SigLIP-only Stage-1 run. Model,
+# optimizer, scheduler, batch, epoch, loss, and sampler settings are inherited
+# unchanged. The only experimental change is a deterministic 35-full-shard
+# (35,840 one-second windows = 9h57m20s) view of the human corpus.
+data:
+  sharded_records:
+    sources:
+      # Fifteen complete EgoDex shards supply enough independent trajectories
+      # for the inherited strict two-second temporal exclusion contract.
+      - root: /data/archive/anonymous/v3_stage1_shards/v3_dense_int8_per_token/train.v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egodex_10h_diverse_15shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_records_5e80f2fb71fc3cdb_int8pt_v1
+        expected_dataset_names: [EgoDex]
+      # Twenty complete factorized EgoVerse shards retain broad open-vocabulary
+      # task coverage; the combined subset covers 840 task labels.
+      - root: /data/archive/anonymous/v3_stage1_shards/egoverse_hybrid_factorized_int8pt_v1
+        split: train
+        index_path: runtime/v3_fixed_subsets/egoverse_10h_diverse_20shards_seed42.parquet
+        allow_index_subset: true
+        expected_cache_identity: v3_factorized_7a2241355d5de1c5_int8pt_v1
+        expected_dataset_names: [EgoVerse]
+
+runtime:
+  output_dir: outputs/v3_stage1_action_representation_siglip_only_human_10h_sharded
+  checkpoint_dir: checkpoints/v3_stage1_action_representation_siglip_only_human_10h_sharded
+  log_dir: logs/v3_stage1_action_representation_siglip_only_human_10h_sharded

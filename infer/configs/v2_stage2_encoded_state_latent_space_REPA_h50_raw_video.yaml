@@ -1,0 +1,11 @@
+# Raw-video deployment profile for standard REPA-H50 checkpoints, including the
+# six rand_obj single-task variants.
+extends:
+  - ../../configs/train/v2_stage2_encoded_state_latent_space_REPA.yaml
+  - _v2_stage2_raw_video_override.yaml
+
+guidance:
+  ig:
+    scale: 1.0
+    t_min: 0.0
+    t_max: 0.9

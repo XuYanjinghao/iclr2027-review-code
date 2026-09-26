@@ -1,0 +1,68 @@
+# Fine-tune the 20260917_205225 Stage-2 policy on the cleaned real-robot set.
+# The DiT/EMA/conditioning towers are initialized from the DexJoCo 120k model;
+# the action codec and its latent statistics are real-robot-specific.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_real_robot_last2/v3_action_decoder_real_robot_last2_sliced_20260923_094240/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_real_robot_last2/v3_action_decoder_real_robot_last2_sliced_20260923_094240/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_real_robot_last2.pt
+
+data:
+  # The 291 GiB real-robot cache fits in this host's 754 GiB RAM. Keep enough
+  # workers and queued batches to overlap CPU sample assembly with GPU work.
+  num_workers: 16
+  prefetch_factor: 2
+  async_batch_prefetch: true
+  async_batch_prefetch_depth: 2
+  dataset_paths:
+    - name: RealRobot
+      path: /path/to/workspace/Dex/real_robot_d324_final_world_v1_384
+      task_filter: [task1, task2, task3]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_real_robot_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_real_robot_absolute_d324_v1.json
+      checkpoint_bound_action_normalizer: true
+  statistics_path: dataset/action_normalizer_real_robot_absolute_d324_v1.json
+  state_statistics_path: dataset/state_normalizer_real_robot_absolute_d324_v1.json
+  temporal_sampling:
+    # Only expand the cleaned, approved continuous runs. This produces the
+    # exact same 176,181 stride-1 records as the visual shard manifest.
+    approved_window_allowlist: true
+    window_stride: 1
+  stage2_visual_shards:
+    enabled: true
+    root: /data/coding/v3_stage2_cache/real_robot_d324_final_world_v1_384_dense_stride1_vjepa_int8pt_v1
+    expected_cache_identity: real_robot_v3_dense_db21691f86c725de_int8pt_v1
+    max_open_shards: 4
+    verify_sample_identity: true
+    macroblock_shards: 4
+    # The inherited DexJoCo config targeted a memory-constrained host and
+    # evicted consumed mmap pages. On this host that repeatedly turns 864 MiB
+    # shard transitions into synchronous disk stalls.
+    read_ahead: true
+    read_ahead_chunk_mib: 64
+    drop_consumed_cache: false
+
+training:
+  # Transfer the trained Stage-2 policy towers, while keeping the real-robot
+  # codec loaded above and resetting optimizer/scheduler/sampler/global step.
+  init_checkpoint: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile/codec_20260917_205225_20260919_165406/checkpoint_step_120000.pth
+  init_exclude_prefixes: ["codec."]
+  resume_checkpoint: null
+  device_ids: [0]
+  step_profiler:
+    enabled: true
+    profile_freq: 10
+    warmup_steps: 3
+    sync_cuda: true
+    log_to_wandb: false
+    log_memory: true
+
+runtime:
+  config_path: configs/train/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile
+  log_dir: logs/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile
+  run_name_prefix: v3_stage2_real_robot_last2_from_step120000_1gpu_compile

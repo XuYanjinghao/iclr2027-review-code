@@ -1,0 +1,23 @@
+# Half-parameter DiT ablation for the paired 20260917_205225 action codec.
+# Inherits the full Stage-2 recipe and changes only the DiT width/depth/head
+# layout plus the state adapter output that must match the DiT hidden width.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_1gpu_compile.yaml
+
+model:
+  state_condition:
+    output_dim: 640
+  latent_dit:
+    hidden_dim: 640
+    depth: 7
+    heads: 10
+
+training:
+  # CUDA_VISIBLE_DEVICES exposes the selected physical GPU as local device 0.
+  device_ids: [0]
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_dit_h640_l7_halfparams_1gpu_compile.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_dit_h640_l7_halfparams_1gpu_compile
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_dit_h640_l7_halfparams_1gpu_compile
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_20260917_205225_dit_h640_l7_halfparams_1gpu_compile
+  run_name_prefix: v3_stage2_codec_20260917_205225_dit_h640_l7_halfparams_1gpu_compile

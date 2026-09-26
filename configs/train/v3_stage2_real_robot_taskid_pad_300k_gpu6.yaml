@@ -1,0 +1,64 @@
+# Task-ID + letterboxed-image ablation of the real-robot Stage-2 policy.
+# The task embedding follows the 20260911 task-ID run: a zero-initialized
+# residual on the DiT global condition, with task1/task2/task3 as fixed IDs.
+# This run adds 180k optimizer updates to a policy initialized at 120k,
+# matching the previous run's cumulative 300k training budget. Optimizer and
+# step counter restart at zero because the new task embedding changes params.
+# Visual features come from an independent INT8 cache of the padded videos.
+extends: v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile.yaml
+
+model:
+  actor_visual:
+    feature_source: dense_cache
+  latent_dit:
+    condition:
+      task_id_injection: global_condition_residual
+  task_id_conditioning:
+    enabled: true
+    task_ids: [task1, task2, task3]
+    injection: global_condition_residual
+    initialization: zeros
+    unknown_task_policy: error
+
+data:
+  load_visual: false
+  dataset_paths:
+    - name: RealRobot
+      path: /path/to/workspace/Dex/real_robot_d324_final_world_v1_384_pad
+      task_filter: [task1, task2, task3]
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_real_robot_absolute_d324_v1.json
+      state_statistics_path: dataset/state_normalizer_real_robot_absolute_d324_v1.json
+      checkpoint_bound_action_normalizer: true
+  stage2_visual_shards:
+    enabled: true
+    root: /data/coding/v3_stage2_cache/real_robot_d324_final_world_v1_384_pad_dense_stride1_vjepa_int8pt_v1
+    expected_cache_identity: real_robot_v3_dense_bfb37d1f9414796a_int8pt_v1
+  train_loader_batch_size: 128
+  num_workers: 16
+  prefetch_factor: 2
+  async_batch_prefetch: true
+  async_batch_prefetch_depth: 2
+
+training:
+  # New task rows make full optimizer resume impossible; transfer the 120k
+  # real-robot policy and reset optimizer/global_step for this ablation.
+  init_checkpoint: checkpoints/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile/real_robot_last2_from_step120000_iofix_20260923_164139/final_checkpoint.pth
+  init_exclude_prefixes: ["codec.", "dit.task_embedding.", "ema_dit.task_embedding."]
+  resume_checkpoint: null
+  batch_size: 128
+  gradient_accumulation_steps: 1
+  max_steps: 180000
+  save_every_steps: 30000
+  save_at_steps: [10000]
+  device_ids: [0]
+  step_profiler:
+    enabled: false
+
+runtime:
+  output_dir: outputs/v3_stage2_real_robot_taskid_pad_300k_gpu6
+  checkpoint_dir: checkpoints/v3_stage2_real_robot_taskid_pad_300k_gpu6
+  log_dir: logs/v3_stage2_real_robot_taskid_pad_gpu6
+  create_run_subdir: false
+  config_path: configs/train/v3_stage2_real_robot_taskid_pad_300k_gpu6.yaml
+  run_name_prefix: v3_stage2_real_robot_taskid_pad_300k_gpu6

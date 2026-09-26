@@ -1,0 +1,19 @@
+# Single-task REPA-H50 training on DexJoCo rand_obj: click_mouse.
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_click_mouse.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_click_mouse
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_click_mouse
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_click_mouse
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_click_mouse
+
+data:
+  actor_stride: 1
+  dataset_groups:
+    - name: DexJoCo-DexHand-v2-randobj-click-mouse
+      robot_id: dexhand
+      task_filter: [click_mouse]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted

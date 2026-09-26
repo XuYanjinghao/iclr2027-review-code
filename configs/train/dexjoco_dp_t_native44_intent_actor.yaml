@@ -1,0 +1,53 @@
+# Native raw44 DP-T using the exact V2 pick-bucket intent/encoded-actor inputs.
+#
+# Kept from the V2 parent:
+# - full-episode intent fused latent -> 256-query intent Q-Former;
+# - causal two-frame actor fused latent -> 64-query actor Q-Former + robot token;
+# - Stage-1 checkpoint/cache layout and D324 condition representation.
+#
+# Replaced output head:
+# - the latent flow-matching DiT is bypassed;
+# - a DDPM epsilon-prediction Transformer generates normalized native raw44.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+experiment:
+  method: v2_latent_action
+  stage: stage2_latent_policy
+  actor_conditioning_mode: encoded_actor
+  intent_conditioning_mode: demo
+  policy_variant: native44_intent_actor_dp_t
+  condition: v2_demo_intent_and_encoded_actor
+
+runtime:
+  config_path: configs/train/dexjoco_dp_t_native44_intent_actor.yaml
+  output_dir: outputs/dexjoco_dp_t_native44_intent_actor
+  checkpoint_dir: checkpoints/dexjoco_dp_t_native44_intent_actor
+  log_dir: logs/dexjoco_dp_t_native44_intent_actor
+  run_name_prefix: dexjoco_dp_t_native44_intent_actor
+  wandb_project: dexjoco-native-dp-t
+
+model:
+  native_action_diffusion:
+    action_dim: 44
+    prediction_horizon: 16
+    action_horizon: 8
+    model_dim: 768
+    depth: 8
+    num_heads: 12
+    mlp_ratio: 4.0
+    attention_dropout: 0.3
+    num_diffusion_steps: 100
+    num_inference_steps: 100
+
+data:
+  dataset_variant: dexjoco_intent_actor_native44
+  # This cache contains only temporally sampled raw44 targets. Intent and actor
+  # continue to use the inherited V2 Stage-1 latent caches unchanged.
+  native_action_cache_dir: outputs/dexjoco_native_action_cache/pick_bucket_v2_20fps_raw44
+  rebuild_native_action_cache: false
+
+training:
+  # Native DDPM uses only epsilon MSE; inherited latent/decode/REPA weights are
+  # intentionally ignored by this policy variant.
+  loss_weights: {}
+  resume_checkpoint: null

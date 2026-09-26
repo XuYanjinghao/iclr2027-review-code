@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.log
+*.pt
+*.pth
+*.ckpt
+checkpoints/
+outputs/
+logs/
+wandb/
+*.mp4
+*.avi

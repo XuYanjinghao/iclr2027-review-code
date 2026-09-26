@@ -1,0 +1,128 @@
+# Native44 DP observation-conditioned V2 latent policy.
+#
+# This is the only training entry point. one_click_train_v2_stage2.sh uses it
+# for normalizer checks, Stage-1 latent precomputation, data/model preflight,
+# and final Stage-2 training. The latent cache is not managed by a second
+# user-facing config.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+experiment:
+  method: v2_latent_action
+  stage: stage2_latent_policy
+  policy_variant: native_observation_latent_dit
+  condition: dp_rgb_raw46_native44_stage1_latent
+
+runtime:
+  config_path: configs/train/dexjoco_dp_native44_observation_latent_v2_repa.yaml
+  output_dir: outputs/dexjoco_dp_native44_observation_latent_v2_repa
+  checkpoint_dir: checkpoints/dexjoco_dp_native44_observation_latent_v2_repa
+  log_dir: logs/dexjoco_dp_native44_observation_latent_v2_repa
+  run_name_prefix: dexjoco_dp_native44_observation_latent_v2_repa
+
+common:
+  action_dim: 44
+  pred_horizon: 30
+
+model:
+  # Exact native44 Stage-1 encoder/decoder contract from
+  # dexjoco_dp_t_native44_latent_noise.yaml.
+  intent_encoder:
+    visual_encoder:
+      camera_names: [first_person, wrist_right]
+      max_cameras: 2
+      max_frames_per_forward: 4
+    action_encoder:
+      action_space: dexjoco_native44
+      action_dim: 44
+      dim: 512
+      robot_group_size: 44
+      t_patch: 1
+      support_bimanual: true
+      mask_scaffold_enabled: true
+  latent_bottleneck:
+    enabled: true
+    output_dim: 64
+    pre_norm: true
+    post_norm: false
+  action_decoder:
+    horizon: 30
+    max_horizon: 30
+    action_dim: 44
+    decoder_dim: 512
+  condition_adapters:
+    intent_qformer:
+      enabled: true
+      num_queries: 30
+      depth: 2
+      num_heads: 8
+  latent_dit_policy:
+    policy_tokens: auto
+    intent_cond_len: 30
+    action_position_encoding: factorized_temporal_rope_group_embedding
+  native_observation_condition:
+    observation_horizon: 2
+    num_cameras: 2
+    proprio_dim: 46
+    image_size: 96
+    crop_size: 84
+    spatial_keypoints: 32
+
+data:
+  dataset_variant: dexjoco_native_observation_latent_target
+  camera_names: [first_person, wrist_right]
+  action_normalizer:
+    representation: dexjoco_native44
+    normalization: quantile
+  statistics_path: outputs/v2_stage1_action_block_native44/native_action_normalizer.json
+  source_d324_action_statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  temporal_sampling:
+    enabled: true
+    mode: video_action_target_fps
+    video_fps: 4.0
+    action_fps: 30.0
+    max_video_frames: 64
+    source_fps_fallback: 30.0
+  visual_feature_cache:
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_4fps_8x8_action30fps
+    format: pooled
+    missing_policy: error
+    strict_metadata: true
+  stage1_latent_cache:
+    enabled: true
+    cache_layout: dataset_root
+    # Reuse the namespace already populated by dexjoco_dp_t_native44_latent_noise.
+    cache_dir: stage1_latent_cache/native44_action_block_h30_v1
+    missing_policy: error
+    use_intent: false
+    use_windows: true
+    required_window_cache_version: 4
+    window_semantics_signature: native44_h30_4fps_target_only_v1
+  native_observation_replay_cache_dir: outputs/dexjoco_dp_replay_cache/pick_bucket_2cam_96
+  native_observation_state_cache_dir: outputs/dexjoco_native_replay_cache/pick_bucket_2cam_96_raw46_raw44
+  native_observation_mapping_cache_dir: outputs/dexjoco_native_observation_mapping/pick_bucket_v2_native44_repa
+  rebuild_native_observation_mapping: false
+  future_wrist_target_mode: absolute
+  normalizer_max_samples: 200000
+  actor_history_frames: 1
+  target_visual_frames: 2
+  load_target_visual: true
+  num_workers: 8
+  prefetch_factor: 1
+
+training:
+  loss_weights:
+    # These auxiliary terms index MANO/D324 wrist position and rotation fields.
+    # Native raw44 has different semantics, so only the representation-agnostic
+    # flow/decode/smooth/REPA losses inherited from the parent are applicable.
+    wrist_pos: 0.0
+    wrist_z: 0.0
+    wrist_rot: 0.0
+    wrist_smooth: 0.0
+  stage2:
+    stage1_checkpoint: checkpoints/v2_stage1_action_block_native44/v2_stage1_action_block_native44_20260814_192557/ema_checkpoint_step_30000.pth
+    freeze_stage1: true
+    train_decoder_last_layers: false
+    decoder_train_last_n_layers: 1
+  resume_checkpoint: null

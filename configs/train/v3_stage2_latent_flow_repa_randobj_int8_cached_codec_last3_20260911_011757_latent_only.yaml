@@ -1,0 +1,21 @@
+# Ablation against the 20260911_011757 Stage-2 baseline: retain only
+# latent-space supervision and remove all decoded-action-space losses.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260911_011757.yaml
+
+experiment:
+  ablation: latent_space_only_no_decoded_action_loss
+
+training:
+  device_ids: [0]
+  loss_weights:
+    flow: 1.0
+    repa: 0.5
+    smooth: 0.0
+    decode: 0.0
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_int8_cached_codec_last3_20260911_011757_latent_only.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_int8_cached_codec_last3_20260911_011757_latent_only
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_int8_cached_codec_last3_20260911_011757_latent_only
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_int8_cached_codec_last3_20260911_011757_latent_only
+  run_name_prefix: v3_stage2_last3_20260911_011757_latent_only

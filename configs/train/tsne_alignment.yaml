@@ -1,0 +1,94 @@
+# t-SNE 表征对齐可视化配置
+#
+# 目标参考 UniT 项目页的 Representation Alignment：
+# - 左图：raw action 空间，观察跨 embodiment 分布 gap。
+# - 右图：编码后的 unified/fused tokens，观察是否更接近共享流形。
+#
+# 运行示例：
+# python validation/tsne_alignment.py --vis_config configs/train/tsne_alignment.yaml
+
+note: >
+  本配置用于带离线 V-JEPA cache 的 Stage-1 表征可视化。脚本会读取
+  data.visual_feature_cache 对应的 features，并使用 v2 训练同款 relative action
+  normalizer；若缺 cache 会直接报错，避免静默退回零视觉 token。
+
+model:
+  # 使用 cached 配置，确保模型 feature_source=precomputed，且 data.visual_feature_cache.enabled=true。
+  config: configs/train/v2_stage1_action_query_vjepa_cached.yaml
+  # 正式可视化时替换为服务器上的目标 Stage-1 checkpoint。
+  checkpoint: checkpoints/v2_stage1_action_query_vjepa_cached/vjepa_cached_stage1_20260714_130135/ema_final_checkpoint.pth
+  # false：正式出图时不允许 checkpoint 缺失或不匹配后回退随机初始化。
+  allow_random_init_fallback: false
+  # cached 配置不会在线调用 V-JEPA backbone；保留 true 以兼容主配置中的权重路径缺失。
+  allow_missing_visual_weights: true
+
+data:
+  human_label: Human
+  robot_label: Dexterous hand
+  # 可替换成更接近论文设置的人类示教数据，例如 DexYCB/H2O/TACO/HOI4D/HOT3D。
+  human_dataset_paths:
+    - ../processed_data/H2O
+    - ../processed_data/TACO
+  # 本机已有的临时替代域。若后续有真实机器人/灵巧手权重与数据，可替换这里。
+  robot_dataset_paths:
+    - ../processed_data_384_fullcamera/DexJoCo-Datasets-LeRobot-converted
+  # 若已经缓存成数组文件，可改用 NPZ/PT/PTH；脚本会优先使用 *_npz。
+  human_npz:
+  robot_npz:
+  # v2 训练使用 relative action + quantile normalizer；不要再用旧 mean/std preprocess_stats。
+  preprocess_stats: dataset/action_normalizer_relative_quantile.json
+  max_samples_per_domain: 200
+  obs_steps: 64
+  visual_feature_cache:
+    enabled: true
+    cache_layout: dataset_root
+    cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+    format: pooled
+    missing_policy: error
+    # 如果服务器 cache 是用完全一致的 vjepa_precompute/source_config 生成，保持 true；
+    # 若只是先排查路径/形状，可临时改成 false。
+    strict_metadata: true
+
+visual:
+  # 启用 visual_feature_cache 时，实际形状以缓存文件为准；这里仅作为无缓存/数组输入兜底。
+  steps: 4
+  # 当前主配置把 V-JEPA patch tokens 池化到 12x12，因此这里用 144。
+  tokens: 144
+  dim: 1024
+
+encoding:
+  # 与 UniT 页面中的 "UniT Tokens" 对齐，当前 v2 runner 中对应 fused_tokens。
+  # 兼容别名：z_intent -> fused_tokens，z_action -> action_tokens。
+  feature: fused_tokens
+  encoded_pool: mean
+  raw_pool: flatten
+
+tsne:
+  seed: 42
+  perplexity: 35.0
+  pca_dim: 50
+
+runtime:
+  device: cuda
+  # V-JEPA cache 是 [V,T,P,D] 大 tensor。可视化默认按 batch 懒加载，避免一次性把几百个
+  # episode 的特征全部堆进 CPU/GPU 内存。
+  lazy_visual_cache: true
+  batch_size: 2
+
+output:
+  dir: outputs/tsne_alignment
+
+plot:
+  figure_title: Representation Alignment
+  subtitle: Raw actions reveal embodiment distribution gaps; encoded tokens should move samples toward a shared manifold.
+  raw_title: Raw Action Space
+  encoded_titles:
+    fused_tokens: UniT-style Fused Tokens
+    action_tokens: Encoded Action Tokens
+    visual_tokens: Projected Visual Tokens
+  colors:
+    Human: "#F8D96B"
+    Dexterous hand: "#6B9FD4"
+  point_size: 55.0
+  alpha: 0.72
+  dpi: 180

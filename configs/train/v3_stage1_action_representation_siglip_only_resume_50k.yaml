@@ -1,0 +1,12 @@
+extends: v3_stage1_action_representation_siglip_only.yaml
+
+# Resume the original SigLIP-only run with every model, data and optimizer
+# setting unchanged, extending only its training horizon to exactly 50K steps.
+training:
+  epochs: 7
+  max_steps: 50000
+  save_every_steps: 1000
+  # Replaying the saved 66,304 loader chunks forces the sharded sampler to
+  # restage every preceding macroblock before yielding one batch. The model,
+  # optimizer, scheduler and scaler still resume from step 10K.
+  resume_sampler_state: false

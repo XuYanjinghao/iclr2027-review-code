@@ -1,0 +1,54 @@
+extends: v3_stage1_action_representation.yaml
+
+experiment:
+  stage: v3_decoder_train
+
+data:
+  load_visual: false
+  # Decoder-specific dataset selection. Keep this explicit so decoder data can
+  # be adjusted independently from the inherited encoder configuration.
+  dataset_paths:
+    - name: DexJoCo
+      path: ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+      required_data_schema: d324_state_action_v2
+      statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  # Decoder batches contain only D324 actions and are much lighter than the
+  # visual SigLIP Stage-1 batches. Keep the decoder's proven loader settings
+  # explicit instead of inheriting encoder calibration tuned for batch 1536.
+  num_workers: 32
+  max_num_workers: 32
+  prefetch_factor: 4
+  pin_memory: false
+  visual_feature_cache:
+    enabled: false
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_representation_siglip_only_large/v3_stage1_action_representation_siglip_only_large_20260919_101537/checkpoint_step_10000.pth
+  resume_checkpoint: null
+  # Resume with a moderately larger action-only batch to keep the GPU busy.
+  # B=512 needs eight 64-sample loader chunks; B=1536 was measured to regress
+  # to ~2.8 steps/s because its 24 chunks made the GPU wait on data loading.
+  batch_size: 512
+  max_steps: 100000
+  save_every_steps: 25000
+  # RAE-style off-manifold robustness, adapted conservatively for control.
+  # Noise is applied in a per-feature normalized latent space and then mapped
+  # back before decoding. A clean subset preserves oracle reconstruction.
+  decoder_latent_noise:
+    enabled: true
+    normalization: feature_stats
+    distribution: uniform
+    tau: 0.05
+    clean_probability: 0.25
+    warmup_steps: 5000
+    eps: 1.0e-5
+  loss_weights:
+    siglip: 1.0
+    ibot: 1.0
+
+runtime:
+  output_dir: outputs/v3_action_decoder
+  checkpoint_dir: checkpoints/v3_action_decoder
+  log_dir: logs/v3_action_decoder
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder

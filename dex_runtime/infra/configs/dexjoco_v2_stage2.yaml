@@ -1,0 +1,18 @@
+﻿server:
+  mode: v2_stage2
+  benchmark_id: dexjoco
+  dummy_pattern: zero
+
+model:
+  device: cuda
+  config_path: configs/train/v2_stage2_latent_policy.yaml
+  checkpoint_path: checkpoints/checkpoint_epoch_3.pth
+  stats_path: null
+  intent_checkpoint_path: null
+  use_amp: true
+
+action:
+  action_space: mano_d324
+  horizon: 50
+  dof: 324
+  normalized: false

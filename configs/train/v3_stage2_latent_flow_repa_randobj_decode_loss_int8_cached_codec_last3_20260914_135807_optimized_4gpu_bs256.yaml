@@ -1,0 +1,25 @@
+# Optimized continuation: keep the original total sample budget while using four
+# same-switch GPUs. 5k*128 + (62.5k-5k)*256 == 120k*128 samples.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    encoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135807/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260914_135807/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k3_randobj_all_codec_20260914_135807.pt
+
+data:
+  train_loader_batch_size: 256
+
+training:
+  device_ids: [0, 1, 2, 3]
+  batch_size: 256
+  max_steps: 62500
+  save_every_steps: 2500
+  torch_compile:
+    enabled: false
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_codec_last3_20260914_135807_optimized_4gpu_bs256.yaml
+  run_name_prefix: v3_stage2_last3_135807_optimized_4gpu_bs256
+

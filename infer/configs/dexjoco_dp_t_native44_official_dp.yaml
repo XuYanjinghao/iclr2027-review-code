@@ -1,0 +1,18 @@
+extends:
+  - ../../configs/train/dexjoco_dp_t_native44.yaml
+simulation:
+  runner_mode: dexjoco_dp_t_native44
+  visual_mode: rgb
+  rgb_key: model
+  native_robot_space: true
+inference:
+  # DexJoCo's published DP evaluator uses 16 denoising steps and exposes
+  # H-To+1 actions (16-2+1=15) to its asynchronous action buffer.
+  num_inference_steps: 16
+  action_horizon: 15
+  # The official evaluator seeds its long-lived inference process once and
+  # does not rewind diffusion noise at environment episode boundaries.
+  reset_generator_each_episode: false
+  # Overlap blending belongs to OfficialDPActionChunkManager.  Do not also
+  # apply the strict scheduler's temporal ensemble.
+  temporal_ensemble_decay: null

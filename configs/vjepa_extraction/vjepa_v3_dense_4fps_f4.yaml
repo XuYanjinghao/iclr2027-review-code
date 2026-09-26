@@ -1,0 +1,41 @@
+source_config: configs/train/v3_stage1_action_representation.yaml
+
+temporal_sampling:
+  enabled: true
+  mode: video_action_target_fps
+  video_fps: 4.0
+  action_fps: 30.0
+  max_video_frames: 4
+  window_action_frames: 30
+  window_duration_seconds: 1.0
+  source_fps_fallback: 30.0
+
+feature_formats: [dense]
+dtype: float16
+# ViT-L/384 inference starts at a throughput-oriented batch. The V3 Stage-2
+# one-click launcher automatically halves this value only when CUDA explicitly
+# reports OOM.
+batch_size: 256
+# DataLoader workers prepare small chunks in parallel; the precompute process
+# merges 32 chunks into the 256-sample GPU inference batch. This avoids each
+# worker independently holding/decoding a complete inference batch.
+decode_batch_size: 8
+# The direct loader forks only to share the read-only record index; it bypasses
+# the full training sample path, groups adjacent windows into one MP4 decode,
+# and keeps every process-local training LRU disabled.
+direct_video_decode: true
+# V3 Stage-2 has a fixed semantic order of three camera slots. Some DexJoCo
+# episodes omit one wrist view, so keep zero/invalid trailing slots instead of
+# shrinking the cached tensor and breaking the Stage-2 [V=3,...] contract.
+trim_invalid_camera_tail: false
+worker_start_method: fork
+worker_video_cache_size: 0
+worker_parquet_cache_size: 0
+worker_episode_cache_size: 0
+writer_workers: 16
+max_pending_writes: 512
+device: cuda
+overwrite: false
+
+cache_layout: dataset_root
+cache_dir: vjepa2_1_vitl384_final_layer_4fps_f4_grid24_fp16

@@ -1,0 +1,57 @@
+arm_profiles:
+  legacy_single:
+    joint_state_topic: /iiwa/joint_states
+    joint_command_topic: /iiwa/PositionController/command
+    joint_names: [iiwa_joint_1, iiwa_joint_2, iiwa_joint_3, iiwa_joint_4, iiwa_joint_5, iiwa_joint_6, iiwa_joint_7]
+    model_joint_names: [joint1, joint2, joint3, joint4, joint5, joint6, joint7]
+    site_name: eef
+  right:
+    joint_state_topic: /iiwa_right/joint_states
+    joint_command_topic: /iiwa_right/iiwa/PositionController/command
+    joint_names: [iiwa_right_joint_1, iiwa_right_joint_2, iiwa_right_joint_3, iiwa_right_joint_4, iiwa_right_joint_5, iiwa_right_joint_6, iiwa_right_joint_7]
+    model_joint_names: [joint1, joint2, joint3, joint4, joint5, joint6, joint7]
+    site_name: eef
+  left:
+    joint_state_topic: /iiwa_left/joint_states
+    joint_command_topic: /iiwa_left/iiwa/PositionController/command
+    joint_names: [iiwa_left_joint_1, iiwa_left_joint_2, iiwa_left_joint_3, iiwa_left_joint_4, iiwa_left_joint_5, iiwa_left_joint_6, iiwa_left_joint_7]
+    model_joint_names: [left_joint1, left_joint2, left_joint3, left_joint4, left_joint5, left_joint6, left_joint7]
+    site_name: left_eef
+
+dual_arm_profiles:
+  dual:
+    left:
+      joint_state_topic: /iiwa_left/joint_states
+      joint_command_topic: /iiwa_left/iiwa/PositionController/command
+      joint_names: [iiwa_left_joint_1, iiwa_left_joint_2, iiwa_left_joint_3, iiwa_left_joint_4, iiwa_left_joint_5, iiwa_left_joint_6, iiwa_left_joint_7]
+      model_joint_names: [left_joint1, left_joint2, left_joint3, left_joint4, left_joint5, left_joint6, left_joint7]
+      site_name: left_eef
+    right:
+      joint_state_topic: /iiwa_right/joint_states
+      joint_command_topic: /iiwa_right/iiwa/PositionController/command
+      joint_names: [iiwa_right_joint_1, iiwa_right_joint_2, iiwa_right_joint_3, iiwa_right_joint_4, iiwa_right_joint_5, iiwa_right_joint_6, iiwa_right_joint_7]
+      model_joint_names: [joint1, joint2, joint3, joint4, joint5, joint6, joint7]
+      site_name: eef
+
+safety:
+  joint_limits_rad:
+    - [-2.96706, 2.96706]
+    - [-2.09440, 2.09440]
+    - [-2.96706, 2.96706]
+    - [-2.09440, 2.09440]
+    - [-2.96706, 2.96706]
+    - [-2.09440, 2.09440]
+    - [-3.05433, 3.05433]
+  max_step_rad: 0.004
+  default_duration: 3.0
+  default_rate: 60.0
+  subscriber_timeout: 3.0
+  joint_state_timeout: 10.0
+
+kinematics:
+  model_path: assets/Environment/scene.xml
+  ik_max_iters: 100
+  ik_tolerance: 0.0001
+  ik_step_scale: 0.5
+  ik_damping: 0.0001
+  ik_max_step_rad: 0.05

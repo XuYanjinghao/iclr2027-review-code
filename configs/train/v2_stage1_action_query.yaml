@@ -1,0 +1,111 @@
+# DexterousMapping v2 Stage-1 Action-Query 实验配置
+# 目标：训练结构化动作 token 查询完整视觉过程的统一视觉—动作编码器。
+#
+# 本文件只维护 Action-Query 结构、数据采样和该结构专属 loss；通用 Stage-1
+# 模型、decoder、normalizer、DataLoader 和优化器参数继承自 v2_stage1_base.yaml。
+#
+# 结构摘要：
+#   intent_encoder.structure: vjepa2_action_query
+#   fusion.type: action_query_cross_attention
+#   visual_token_pooling.spatial_grid: 8
+#   training.stage1_reconstruction_mask_schedule: 75%/0%/100% mask = 80/10/10
+#
+# 启动：python -m train.train --config configs/train/v2_stage1_action_query.yaml
+
+extends: v2_stage1_base.yaml
+
+runtime:
+  # config_path 仅用于日志/人工检查；实际配置仍由命令行 --config 指定。
+  config_path: configs/train/v2_stage1_action_query.yaml
+  output_dir: outputs/v2_stage1_action_query
+  checkpoint_dir: checkpoints/v2_stage1_action_query
+  log_dir: logs/v2_stage1_action_query
+
+model:
+  intent_encoder:
+    # 本实验固定使用结构化 Action-Query 路线。
+    structure: vjepa2_action_query
+    visual_encoder:
+      # 24x24 V-JEPA patch 池化为 8x8，降低后续 cross-attention token 数。
+      visual_token_pooling:
+        spatial_grid: 8
+    action_encoder:
+      # Action-Query 使用完整 token scaffold；被 mask 的位置保留结构占位。
+      mask_scaffold_enabled: true
+    fusion:
+      # 结构化动作 token 作为 query，完整视觉过程作为 key/value。
+      type: action_query_cross_attention
+      depth: 2
+
+  global_alignment:
+    pooling: map
+    projection_dim: 512
+    num_heads: 8
+    loss: pairwise_sigmoid
+    # auto：每个 anchor 使用 training.batch_size-1 个负样本权重。
+    num_negatives: auto
+    # 同 task 的非对角 episode 不作为负样本。
+    ignore_same_task_negatives: true
+    logit_scale_init: 10.0
+    logit_bias_init: auto
+    # 旧 checkpoint 续训时重置 scale/bias 及其 optimizer/EMA 状态。
+    reset_logit_parameters_on_resume: true
+
+  vam:
+    level: full_demonstration
+    pooling: map
+    num_heads: 8
+    # 0 表示从全部合法 batch negatives 中按相似度分布采样。
+    top_k: 0
+    hard_negative_temperature: 0.07
+    random_negative_warmup_ratio: 0.10
+
+  latent_dit_policy:
+    # 根据 pred_horizon、t_patch 和动作分组数自动推导，当前为 156。
+    policy_tokens: auto
+
+data:
+  dataset_paths:
+    # - ../processed_data_384_fullcamera_d324_state_action_v2/H2O
+    # - ../processed_data_384_fullcamera_d324_state_action_v2/TACO
+    - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+  visual_feature_cache:
+    cache_dir: vjepa_feature_cache_2fps_8x8_action20fps
+  temporal_sampling:
+    # V-JEPA 视频固定为 2 FPS；动作仍保留 20 FPS 控制频率。
+    mode: video_action_target_fps
+    video_fps: 2.0
+    action_fps: 10.0
+
+training:
+  gradient_accumulation_steps: 1
+  save_freq: 5
+  val_every: 20
+  alignment_monitor:
+    enabled: true
+    warn_every_steps: 200
+    min_batch_samples: 2
+    min_negative_pairs_per_valid_row: 1.0
+    max_vam_skipped_fraction: 0.5
+    warn_if_no_equivalence_ids: false
+  warmup_steps: 200
+  # 以 batch quota 固定 partial/clean/video-only 的长期比例，避免随机采样漂移。
+  stage1_reconstruction_mask_schedule:
+    unit: batch
+    mode: quota_shuffle
+    window_steps: 100
+    probabilities:
+      partial: 0.6
+      clean: 0.05
+      video_only: 0.35
+    mask_ratios:
+      partial: 0.75
+      clean: 0.0
+      video_only: 1.0
+  partial_mask:
+    ratio: 0.75
+    modes: [temporal_span, temporal_part_block]
+  loss_weights:
+    global_alignment: 0.05
+    vam: 0.1
+    action_velocity: 0.05

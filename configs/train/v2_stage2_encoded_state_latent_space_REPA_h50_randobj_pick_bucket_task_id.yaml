@@ -1,0 +1,25 @@
+# Task-ID intent ablation for the single-task REPA-H50 pick_bucket baseline.
+#
+# The noisy latent / flow path, encoded actor branch, target latent, decoder,
+# REPA head, data, and optimization schedule are inherited unchanged.  Only
+# the DiT intent cross-attention condition is replaced by a learned task-ID
+# prompt.  Since this is a single-task run, the prompt is a learned categorical
+# constant and represents a task-specialized policy without demo conditioning.
+extends: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket.yaml
+
+experiment:
+  intent_conditioning_mode: task_id
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_task_id.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_task_id
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_task_id
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_task_id
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_h50_randobj_pick_bucket_task_id
+
+model:
+  task_id_conditioning:
+    task_ids: [pick_bucket]
+    # A single categorical token is injected through the existing intent
+    # cross-attention blocks; no demo visual/action token reaches the DiT.
+    num_tokens: 1

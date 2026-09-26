@@ -1,0 +1,27 @@
+# Encoded State -> Latent Space + REPA 的 latent-loss-only 消融。
+#
+# 模型、数据、Q-Former、REPA head 和 h16 cache 均继承原 REPA 实验；唯一训练变量是
+# 移除所有 action decoder 输出上的监督，只保留 latent flow 与 REPA alignment loss。
+extends: v2_stage2_encoded_state_latent_space_REPA.yaml
+
+runtime:
+  config_path: configs/train/v2_stage2_encoded_state_latent_space_REPA_latent_loss_only.yaml
+  output_dir: outputs/v2_stage2_encoded_state_latent_space_REPA_latent_loss_only_h16
+  checkpoint_dir: checkpoints/v2_stage2_encoded_state_latent_space_REPA_latent_loss_only_h16
+  log_dir: logs/v2_stage2_encoded_state_latent_space_REPA_latent_loss_only_h16
+  run_name_prefix: v2_stage2_encoded_state_latent_space_REPA_latent_loss_only_h16
+
+training:
+  loss_weights:
+    # 隐空间中的主 flow matching 与中间层 REPA 对齐保持不变。
+    flow: 1.0
+    repa: 0.5
+
+    # 以下损失都依赖 action decoder 的 D324 重建结果，本消融全部关闭。
+    decode: 0.0
+    sample_decode: 0.0
+    smooth: 0.0
+    wrist_pos: 0.0
+    wrist_z: 0.0
+    wrist_rot: 0.0
+    wrist_smooth: 0.0

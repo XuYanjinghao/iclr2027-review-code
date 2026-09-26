@@ -1,0 +1,23 @@
+{
+  "dataset_name": "DexJoCo-Datasets-LeRobot-converted",
+  "total_tasks": 11,
+  "train_tasks": [
+    "bimanual_microwave_cook",
+    "pick_bucket",
+    "click_mouse",
+    "fold_glasses",
+    "pinch_tongs",
+    "bimanual_unlock_ipad",
+    "bimanual_assembly",
+    "bimanual_hanoi",
+    "water_plant"
+  ],
+  "val_tasks": [
+    "hammer_nail",
+    "bimanual_photograph"
+  ],
+  "train_task_count": 9,
+  "val_task_count": 2,
+  "val_ratio": 0.1,
+  "seed": 42
+}

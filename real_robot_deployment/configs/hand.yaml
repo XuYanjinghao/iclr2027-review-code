@@ -1,0 +1,56 @@
+sdk_path: /opt/pyzlg_dexhand
+sdk_paths:
+  - /opt/pyzlg_dexhand
+
+joint_names:
+  - th_rot
+  - th_mcp
+  - th_dip
+  - ff_spr
+  - ff_mcp
+  - ff_dip
+  - mf_mcp
+  - mf_dip
+  - rf_mcp
+  - rf_dip
+  - lf_mcp
+  - lf_dip
+
+joint_limits_deg:
+  th_rot: [0.0, 150.0]
+  th_mcp: [0.0, 90.0]
+  th_dip: [0.0, 90.0]
+  ff_spr: [0.0, 30.0]
+  ff_mcp: [0.0, 90.0]
+  ff_dip: [0.0, 90.0]
+  mf_mcp: [0.0, 90.0]
+  mf_dip: [0.0, 90.0]
+  rf_mcp: [0.0, 90.0]
+  rf_dip: [0.0, 90.0]
+  lf_mcp: [0.0, 90.0]
+  lf_dip: [0.0, 90.0]
+
+defaults:
+  duration: 3.0
+  rate: 60.0
+  max_step_deg: 0.8
+  zero_current_ma: 40
+  zero_hold_duration: 1.0
+  control_mode: cascaded_pid
+  use_broadcast: false
+  clear_errors_after_move: true
+  device_index: 0
+  device_type: ZCAN_USBCANFD_100U
+  channel: 0
+  feedback_period_ms: 16
+  feedback_timeout: 1.0
+
+hand_devices:
+  right:
+    device_index: 0
+    device_type: ZCAN_USBCANFD_100U
+    channel: 0
+  left:
+    device_index: 1
+    device_type: ZCAN_USBCANFD_200U
+    channel: 0

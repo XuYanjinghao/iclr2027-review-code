@@ -1,0 +1,93 @@
+# Standalone DexJoCo DP-T baseline.  Launch only with:
+#   python train/train_dexjoco_dp.py --config configs/train/dexjoco_dp_t_d324.yaml
+#
+# Isolation contract:
+# - does not extend any v2 configuration;
+# - does not load Stage-1, DINO, V-JEPA, Q-Former, DexDiT, or flow checkpoints;
+# - uses a randomly initialized ResNet-18 per camera and trains it end-to-end;
+# - uses epsilon-prediction DDPM, matching the original Diffusion Policy family.
+
+experiment:
+  method: dexjoco_dp_t
+  implementation: standalone
+  visual_pretraining: none
+  condition: vision_and_proprioception
+
+runtime:
+  output_dir: outputs/dexjoco_dp_t_d324
+  checkpoint_dir: checkpoints/dexjoco_dp_t_d324
+  create_run_subdir: true
+
+model:
+  variant: transformer
+  action_dim: 324
+  proprio_dim: 324
+  # Original image Diffusion Policy convention: To=2, Ta=8, Tp=16.
+  observation_horizon: 2
+  action_horizon: 8
+  prediction_horizon: 16
+  num_cameras: 2
+  image_size: 96
+  crop_size: 84
+  spatial_keypoints: 32
+  # Eight-layer 768-D DP-T plus independent per-camera ResNet-18 encoders is close
+  # to the approximately 100M DP-T scale reported by DexJoCo.
+  model_dim: 768
+  depth: 8
+  num_heads: 12
+  mlp_ratio: 4.0
+  attention_dropout: 0.3
+  num_diffusion_steps: 100
+  num_inference_steps: 100
+
+data:
+  required_data_schema: d324_state_action_v2
+  dataset_groups:
+    - name: DexJoCo-DP-pick-bucket
+      robot_id: dexhand
+      task_filter: [pick_bucket]
+      source_kind_filter: [randobj]
+      dataset_paths:
+        - ../processed_data_384_fullcamera_d324_state_action_v2/DexJoCo-Datasets-LeRobot-converted
+  # These are the two camera streams physically present in pick_bucket.
+  camera_names: [first_person, wrist_right]
+  action_normalizer:
+    representation: absolute_d324
+  statistics_path: dataset/action_normalizer_dexjoco_absolute_d324_v1.json
+  state_statistics_path: dataset/state_normalizer_d324_v2.json
+  future_wrist_target_mode: absolute
+  # Official SequenceSampler exposes every valid temporal start.
+  actor_stride: 1
+  val_ratio: 0.0
+  num_workers: 8
+  pin_memory: true
+  persistent_workers: true
+  prefetch_factor: 2
+  multiprocessing_context: fork
+  worker_intraop_threads: 1
+  # Like the official DP ReplayBuffer: MP4/parquet is converted once, then
+  # training workers mmap contiguous arrays and slice fixed-horizon sequences.
+  replay_cache_dir: outputs/dexjoco_dp_replay_cache/pick_bucket_2cam_96
+  rebuild_replay_cache: false
+  # The standalone adapter uses one dummy intent only for the inherited episode
+  # index.  No demonstration image/action is decoded or passed to the model.
+  pair_mode: actor_window_fixed_intent
+  allow_self_combination: true
+  temporal_sampling:
+    enabled: false
+
+training:
+  batch_size: 64
+  max_steps: 160000
+  learning_rate: 0.0001
+  weight_decay: 0.001
+  betas: [0.9, 0.95]
+  warmup_steps: 1000
+  grad_clip: 1.0
+  ema_decay: 0.9999
+  log_every: 50
+  save_every: 10000
+  resume_checkpoint: null
+
+device: auto
+seed: 42

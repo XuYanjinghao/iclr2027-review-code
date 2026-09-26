@@ -1,0 +1,33 @@
+# Ablation of the last-two-layer mean used by the default microwave-cook run.
+# Keep the Stage-2 task/data/optimization settings identical, but generate in
+# the frozen action tower's normalized final-layer representation (K=1).
+extends: v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_decode_loss.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last1_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 1
+
+    # A K=2 decoder is not valid for the final-layer-only space. The one-click
+    # launcher trains/exports this matching K=1 codec when it is absent.
+    encoder_checkpoint: checkpoints/v3_action_decoder_last1/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder_last1/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k1_bimanual_microwave_cook.pt
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_last1_decode_loss.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_last1_decode_loss
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_last1_decode_loss
+  log_dir: logs/v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_last1_decode_loss
+  run_name_prefix: v3_stage2_latent_flow_repa_cached_bimanual_microwave_cook_last1_decode_loss
+  # Launcher-only orchestration. The independent decoder config owns its data
+  # and optimization settings; Stage-2 only consumes the finished K=1 codec.
+  codec_bootstrap:
+    enabled: true
+    source_codec_checkpoint: checkpoints/v3_action_decoder/v3_action_decoder_20260827_134836/v3_action_representation_with_decoder.pth
+    decoder_training_config: configs/train/v3_stage1_action_decoder_last1.yaml
+
+wandb:
+  run_name: null

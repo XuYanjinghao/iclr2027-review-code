@@ -1,0 +1,24 @@
+# Match the proven 20260917_205225 decoder recipe, changing only the
+# frozen encoder checkpoint and the action-tower layer aggregation K.
+extends: v3_stage1_action_decoder.yaml
+
+model:
+  v3_encoder:
+    action:
+      layer_aggregation:
+        enabled: true
+        last_k: 3
+        mode: sum
+        normalize_each_layer: true
+        scale: mean
+
+training:
+  stage1_checkpoint: checkpoints/v3_stage1_action_representation_siglip_only_human_500h_sharded/checkpoint_step_10000.pth
+  resume_checkpoint: null
+
+runtime:
+  output_dir: outputs/v3_action_decoder_human500h_last3
+  checkpoint_dir: checkpoints/v3_action_decoder_human500h_last3
+  log_dir: logs/v3_action_decoder_human500h_last3
+  create_run_subdir: true
+  run_name_prefix: v3_action_decoder_human500h_last3

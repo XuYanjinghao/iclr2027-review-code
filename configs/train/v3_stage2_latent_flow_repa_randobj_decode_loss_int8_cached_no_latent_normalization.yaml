@@ -1,0 +1,35 @@
+# Raw Stage-1 latent ablation based on the randobj INT8-shard Stage-2 config.
+# The encoder output enters the DiT unchanged, and the DiT prediction enters
+# the decoder unchanged. Latent statistics remain configured only for strict
+# codec/normalizer identity validation; they are not applied numerically.
+extends: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached.yaml
+
+model:
+  latent_codec:
+    representation_version: dexterous_mapping_v3_action_d324_t30_d512_last2_layer_sum_mean_v2
+    extraction:
+      mode: last_k_mean
+      last_k: 2
+    encoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260906_103140/v3_action_representation_with_decoder.pth
+    decoder_checkpoint: checkpoints/v3_action_decoder/v3_stage1_action_decoder_20260906_103140/v3_action_representation_with_decoder.pth
+    statistics_path: runtime/v3_latent_stats/v3_action_latent_stats_k2_randobj_all.pt
+    normalization_enabled: false
+
+  repa:
+    target: clean_raw_action_latent
+
+training:
+  # This raw-latent graph exceeds the A100 Triton per-kernel resource limit
+  # during Inductor autotuning; use eager mode for this ablation.
+  torch_compile:
+    enabled: false
+
+runtime:
+  config_path: configs/train/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_no_latent_normalization.yaml
+  output_dir: outputs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_no_latent_normalization
+  checkpoint_dir: checkpoints/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_no_latent_normalization
+  log_dir: logs/v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_no_latent_normalization
+  run_name_prefix: v3_stage2_latent_flow_repa_randobj_decode_loss_int8_cached_no_latent_normalization
+
+wandb:
+  run_name: null

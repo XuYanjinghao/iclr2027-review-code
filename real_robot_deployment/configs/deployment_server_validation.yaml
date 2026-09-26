@@ -1,0 +1,36 @@
+# This file is only for validation on the training server. Do not copy it to
+# the robot PC; build_transfer_bundle.py rewrites configs/deployment.yaml.
+model:
+  runtime_source_root: ..
+  config_path: configs/stage2_server_validation.yaml
+  checkpoint_path: ../checkpoints/v3_stage2_real_robot_last2_from_codec_20260917_205225_step120000_1gpu_compile/real_robot_last2_from_step120000_iofix_20260923_164139/final_checkpoint.pth
+  latent_stats_path: ../runtime/v3_latent_stats/by_encoder/f53a34003b10537c20090ba6b4840169bf6a9854f69aceca4241833f9fac3ad2/v3_action_latent_stats_k2_real_robot_last2__normalizers-ed5001aacec0b96d.pt
+  action_stats_path: ../dataset/action_normalizer_real_robot_absolute_d324_v1.json
+  device: cuda
+  use_amp: true
+
+cameras:
+  warmup_frames: 30
+  first_person: {serial: f1420146, width: 960, height: 540, fps: 30}
+  wrist_left: {serial: '352122273716', width: 640, height: 480, fps: 30}
+  wrist_right: {serial: '352122272382', width: 640, height: 480, fps: 30}
+
+robot:
+  calibration_path: configs/calibration.json
+  iiwa_config_path: configs/iiwa.yaml
+  hand_config_path: configs/hand.yaml
+
+control:
+  rate_hz: 30.0
+  execute_horizon: 8
+  max_camera_skew_s: 0.080
+  max_feedback_age_s: 0.250
+  log_dir: logs
+  hardware_execution_enabled: false
+
+safety:
+  max_ik_position_error_m: 0.008
+  max_ik_rotation_error_deg: 5.0
+  max_arm_target_jump_rad: 0.08
+  max_hand_target_jump_deg: 12.0
+
