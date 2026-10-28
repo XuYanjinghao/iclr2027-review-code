@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ARPG · Anonymous Supplementary Website</title>
+  <meta name="description" content="ARPG separates action representation pretraining from task-conditioned generation to improve complex dexterous manipulation. Explore the method, DexJoCo results, real-world evaluations, and scaling studies.">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <script>
+    // Set the hidden starting state before the first paint; fail open if setup fails.
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      document.documentElement.classList.add('intro-motion');
+      setTimeout(() => {
+        if (!document.documentElement.dataset.introReady) document.documentElement.classList.remove('intro-motion');
+      }, 4000);
+    }
+  </script>
+  <link rel="stylesheet" href="style.css?v=resources-4">
+  <link rel="stylesheet" href="editorial.css?v=combined-scaling-1">
+  <script src="controls.js?v=motivation-refine-1" defer></script>
+  <script src="app.js?v=paper-paragraph-2" defer></script>
+  <script src="manifold.js?v=stage-notes-1" defer></script>
+  <script src="motion.js?v=visible-playback-1" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content / 跳至正文</a>
+  <div class="reading-progress" aria-hidden="true"></div>
+  <header class="header"><div class="nav-wrap">
+    <a class="brand" href="#" aria-label="ARPG home"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 23 14 4l10 19M9 15h10M4 23h8l5-8"/></svg>ARPG<span>RESEARCH</span></a>
+    <nav aria-label="Main navigation"><a href="#real-world" data-i18n="navReal">Real world</a><a href="#motivation" data-i18n="navIntuition">Intuition</a><a href="#method" data-i18n="navMethod">Method</a><a href="#benchmark" data-i18n="navResults">Results</a></nav>
+    <div class="nav-actions"><button id="language" aria-label="Switch language to Chinese">EN <span>/ 中文</span></button></div>
+  </div></header>
+  <main id="main">
+    <section class="hero wrap">
+      <div class="hero-copy">
+      <h1><em class="hero-acronym">ARPG</em><span class="hero-title-text" data-i18n="heroTitle">Scaling Dexterous Manipulation<br>via Action Representation Pretraining</span></h1>
+      <p class="review-label" data-i18n="reviewLabel">Anonymous supplementary material</p>
+      </div>
+    </section>
+
+
+    <section id="real-world" class="showcase wrap" aria-labelledby="demo-title">
+      <div class="showcase-heading section-intro"><div><span class="section-label" data-i18n="realLabel">REAL-WORLD DEMONSTRATIONS</span><h2 id="demo-title" data-i18n="demoTitle">Dexterity, in motion.</h2></div><p data-i18n="demoIntro">Three tasks. Coordinated hands. Watch ARPG in the real world.</p></div>
+      <div id="real-cards" class="demo-stage"></div>
+      <div id="real-evaluation" class="real-evidence inline-evaluation" role="region" aria-labelledby="evaluation-toggle" hidden>
+        <p data-i18n="realIntro">Each method is evaluated over 30 trials per task on the physical robot.</p><div class="table-scroll"><table><caption data-i18n="realCaption">Figure 3 · Full-task success. Videos are edited demonstrations; rates summarize all evaluation trials.</caption><thead><tr><th data-i18n="taskLabel">Task</th><th>ARPG</th><th>π0.5</th></tr></thead><tbody id="real-results"></tbody></table></div>
+        <p data-i18n="realTakeaway">ARPG improves success on all three evaluated tasks, with the largest gain on pouring coffee beans: 33.3 percentage points.</p>
+            </div>
+    </section>
+    <section id="motivation" class="wrap space-explainer" aria-labelledby="space-title">
+      <span id="research-motivation" class="anchor-target"></span><span id="action-space" class="anchor-target"></span><div class="section-intro"><div class="section-label" data-space="eyebrow">VISUAL INTUITION · 26 SECONDS</div>
+      <div class="section-heading"><h2 id="space-title" data-space="title">Change the space.<br>Change the learning problem.</h2><p data-space="intro">The same actions can be easier to model in a learned representation. Watch the data change coordinates before the generator learns their structure.</p></div></div>
+      <div class="space-scroll-story"><div class="space-studio">
+        <div class="space-switch" role="group" aria-label="Animation chapters"><span class="space-switch-thumb" aria-hidden="true"></span><button type="button" data-space-chapter="0"></button><button type="button" data-space-chapter="1"></button><button type="button" data-space-chapter="2"></button></div>
+        <div class="space-player">
+          <div id="space-caption" aria-live="polite">
+            <p id="space-caption-title" class="space-statement"></p>
+            <p id="space-caption-note" class="space-caption-note" hidden></p>
+          </div>
+          <div class="surface-pair">
+            <div class="surface-view"><div class="surface-label"><span class="surface-dot raw-dot"></span><h3 data-space="raw">Raw action space</h3></div><canvas id="space-raw" role="img" aria-label="Raw action samples and an illustrative learned surface"></canvas></div>
+            <div class="surface-view"><div class="surface-label"><span class="surface-dot"></span><h3 data-space="latent">Learned action space</h3></div><canvas id="space-latent" role="img" aria-label="The same samples reorganized by an encoder"></canvas></div>
+          </div>
+          <div class="surface-key"><span data-space="legendPoints">Points · action sequences</span><span data-space="legendSurface">Mesh · learned structure</span></div>
+          <div class="space-transport"><button id="space-play" type="button" aria-label="Play"></button><div class="space-rail"><input id="space-scrub" type="range" min="0" max="26" step="0.05" value="0" aria-label="Animation timeline"></div><span id="space-time">00:00 / 00:26</span></div>
+        </div>
+      </div>
+      </div>
+      <div class="space-evidence"><details class="space-details"><summary data-space="details">How this relates to ARPG</summary><p data-space="decoding">A decoder converts generated representations into robot actions.</p><p data-space="caveat">Conceptual animation, not a projection of measured embeddings or a training simulation. A useful representation need not be lower-dimensional or flat. Its benefit depends on the pretraining objective, motion information retained, and decoder quality; the ablation does not establish manifold flattening as the cause.</p></details><details class="motivation-abstract"><summary data-i18n="abstract">Read the abstract</summary><p id="abstract-text"></p></details></div>
+    </section>
+
+    <section id="method" class="method-section"><div class="wrap chapter">
+      <div class="section-intro"><div class="section-label"><span data-i18n="methodLabel">THE METHOD</span></div>
+      <div class="section-heading"><h2 data-i18n="methodTitle">Learn the action representation space.<br>Then learn to generate representations.</h2></div></div>
+      <div class="method-story"><div class="method-sticky">
+      <div class="method-reading"><span data-i18n="methodScroll">Scroll to explore the three stages</span><span aria-hidden="true">↓</span></div>
+      <div class="stage-tabs" role="tablist" aria-label="Training stages"><button id="stage-tab-0" role="tab" aria-controls="stage-panel" aria-selected="true" data-stage="0"><small>STAGE 1a</small><span data-i18n="stage0">Representation pretraining</span></button><button id="stage-tab-1" role="tab" aria-controls="stage-panel" aria-selected="false" tabindex="-1" data-stage="1"><small>STAGE 1b</small><span data-i18n="stage1">Robot action decoding</span></button><button id="stage-tab-2" role="tab" aria-controls="stage-panel" aria-selected="false" tabindex="-1" data-stage="2"><small>STAGE 2</small><span data-i18n="stage2">Conditional generation</span></button></div>
+      <div id="stage-panel" class="stage-panel" role="tabpanel" aria-labelledby="stage-tab-0"></div>
+      <figure class="method-figure" aria-labelledby="method-figure-caption">
+        <div class="method-figure-toolbar"><span class="tiny" data-i18n="figureLabel">ARPG FRAMEWORK · FIGURE 2</span><div><button type="button" data-zoom="assets/method.svg" data-alt="Original ARPG framework, Figure 2" data-i18n="enlargeFigure">Enlarge figure ↗</button></div></div>
+        <div class="method-figure-scroll" tabindex="0" role="region" aria-label="Original ARPG architecture diagram">
+          <div class="method-figure-canvas"><img src="assets/method.svg" width="803" height="397" alt="Original ARPG framework. Stage 1a aligns a trainable action encoder with frozen V-JEPA 2.1 on human data. Stage 1b trains an action decoder. Stage 2 trains DiT to generate in the frozen action space, conditioned on vision and robot state.">
+            <span class="method-veil veil-decoder" aria-hidden="true"></span><span class="method-veil veil-generator" aria-hidden="true"></span>
+            <button class="method-region region-0" data-figure-stage="0" aria-label="Explore Stage 1a: action representation pretraining" aria-controls="stage-panel"></button>
+            <button class="method-region region-1" data-figure-stage="1" aria-label="Explore Stage 1b: robot action decoding" aria-controls="stage-panel"></button>
+            <button class="method-region region-2" data-figure-stage="2" aria-label="Explore Stage 2: conditional action generation" aria-controls="stage-panel"></button>
+          </div>
+        </div>
+        <div class="method-figure-bottom"><figcaption id="method-figure-caption" class="caption" data-i18n="methodCaption">Figure 2. Original ARPG framework. Stage 1 learns a structured, decodable action space; Stage 2 learns conditional generation in that frozen space. The action encoder constructs training targets and is not used at inference.</figcaption></div>
+      </figure>
+      </div></div>
+
+
+    </div></section>
+
+    <section id="benchmark" class="chapter wrap">
+      <div class="section-intro"><div class="section-label"><span data-i18n="benchmarkLabel">DEXJOCO BENCHMARK</span></div>
+      <div class="section-heading"><h2 data-i18n="benchmarkTitle">Stronger dexterous manipulation.</h2><p data-i18n="benchmarkIntro">Evaluated on DexJoCo.</p></div></div>
+      <div class="result-callout"><strong>+34.6<span data-i18n="pp">percentage points</span></strong><p data-i18n="resultMeaning">Bimanual success rises from 10.1% to 44.7% under multi-task training. This is the clearest gain in the benchmark: coordinating two hands across multiple tasks.</p></div>
+      <div class="chart-toolbar"><div class="segmented" role="group" aria-label="Training setting"><button data-regime="multi" aria-pressed="true" data-i18n="multi">Multi-task training</button><button data-regime="single" aria-pressed="false" data-i18n="single">Single-task training</button></div><span class="tiny" data-i18n="successRate">SUCCESS RATE (%) ↑</span></div>
+      <div id="benchmark-chart" class="benchmark-chart"></div><p id="benchmark-caption" class="caption"></p>
+      <div class="section-intro deployment-intro"><div class="section-heading"><h2 data-i18n="deploymentTitle">Lower deployment costs.</h2></div></div>
+      <div class="efficiency"><div><span data-i18n="vram">Peak inference VRAM</span><strong>2.63 <small>GB</small></strong><p data-i18n="vramNote">π0.5: 9.05 GB</p></div><div><span data-i18n="latency">Inference latency</span><strong>50.8 <small>ms</small></strong><p data-i18n="latencyNote">π0.5: 84.9 ms</p></div><div><span data-i18n="activeParams">Active inference parameters</span><strong>0.46 <small>B</small></strong><p data-i18n="paramsNote">π0.5: 3.35B · Backbone: 130M</p></div></div>
+      <details class="data-details"><summary data-i18n="fullTable">Explore the full comparison · Table 1</summary><div class="table-scroll"><table><caption data-i18n="tableCaption">DexJoCo performance and inference costs · Table 1</caption><thead><tr><th data-i18n="setting">Setting</th><th data-i18n="method">Method</th><th>Params (B)</th><th>VRAM (GB)</th><th>Latency (ms)</th><th data-i18n="singleArm">Single-arm (%)</th><th data-i18n="bimanual">Bimanual (%)</th><th data-i18n="overall">Overall (%)</th></tr></thead><tbody id="results-table"></tbody></table></div></details>
+      <p class="caption" data-i18n="benchmarkSource">Source: Table 1. Baseline benchmark results are reported by DexJoCo. Inference costs follow the measurement configuration in the paper; they are not hardware-independent guarantees.</p>
+
+
+    </section>
+
+    <section id="scaling" class="chapter wrap">
+      <div class="section-intro"><div class="section-label"><span data-i18n="scalingLabel">SCALING PRETRAINING</span></div><div class="section-heading"><h2 data-i18n="scalingTitle">More diverse human actions.<br>Better action generation.</h2><p data-i18n="scalingIntro">Can a better pretrained action space improve manipulation without more robot demonstrations or a larger generative backbone? We vary three pretraining dimensions separately.</p></div></div>
+      <div class="scaling-layout"><div><div class="segmented scaling-tabs" role="group" aria-label="Pretraining dimension"><button data-scale="data" aria-pressed="true" data-i18n="data">Data</button><button data-scale="model" aria-pressed="false" data-i18n="modelTraining">Model &amp; training</button></div><div id="scaling-chart"></div></div><div class="scaling-insight" id="scaling-insight"></div></div>
+    </section>
+
+    <section id="ablations" class="chapter wrap ablations">
+      <div class="section-intro"><div class="section-label"><span data-i18n="ablationLabel">ABLATIONS & ANALYSIS</span></div><div class="section-heading"><h2 data-i18n="ablationTitle">The action space matters.</h2><p data-i18n="ablationIntro">With robot demonstrations, observations, and the downstream generator fixed, visual alignment produces the strongest representation for generation among the evaluated objectives.</p></div></div>
+      <div class="ablation-layout"><div><h3 data-i18n="representation">Action representation</h3><div id="ablation-chart"></div><p class="caption" data-i18n="ablationCaption">Table 2(a) · DexJoCo overall success (%)</p></div><details class="auxiliary-details"><summary data-i18n="auxiliaryDetails">Additional ablations</summary><div class="small-tables"><div><h3 data-i18n="aggregation">Multi-layer aggregation</h3><table><thead><tr><th data-i18n="layers">Final encoder layers</th><th data-i18n="success">Success (%)</th></tr></thead><tbody><tr><td>1</td><td>52.5</td></tr><tr class="best"><td>2</td><td>57.8</td></tr><tr><td>3</td><td>51.6</td></tr></tbody></table></div><div><h3 data-i18n="auxiliary">Auxiliary generation objectives</h3><table><thead><tr><th data-i18n="objective">Objective</th><th data-i18n="success">Success (%)</th></tr></thead><tbody><tr><td data-i18n="withoutRepa">Without REPA alignment</td><td>54.85</td></tr><tr><td data-i18n="withoutDecoder">Without action decoding loss</td><td>56.0</td></tr><tr class="best"><td data-i18n="fullObjective">Full objective</td><td>57.8</td></tr></tbody></table></div></div></details></div>
+    </section>
+
+
+  </main>
+  <footer class="wrap"><a class="brand" href="#">ARPG<span>REPRESENTATION → GENERATION</span></a><a href="#" data-i18n="backTop">Back to top ↑</a></footer>
+  <dialog id="image-dialog"><button id="close-dialog" aria-label="Close image / 关闭图片">×</button><img id="dialog-image" alt=""></dialog>
+  <noscript><p class="wrap">Enable JavaScript to use language switching and interactive experiment charts.</p></noscript>
+</body>
+</html>
