@@ -12,7 +12,7 @@ import torch.nn.functional as F
 
 
 class FrozenVJEPA2VideoEncoder(nn.Module):
-    """Load local V-JEPA2.1 ViT-L/384 and expose dense video features."""
+    """Load a local V-JEPA2.1 backbone and expose dense video features."""
 
     def __init__(
         self,
@@ -26,6 +26,9 @@ class FrozenVJEPA2VideoEncoder(nn.Module):
         max_frames_per_forward: Optional[int] = 16,
         frames_per_forward_stride: Optional[int] = None,
         freeze_backbone: bool = True,
+        backbone: str = "vit_large",
+        use_activation_checkpointing: bool = False,
+        fixed_shape_two_frame: bool = False,
         strict_load: bool = True,
         layer_aggregation: Optional[Mapping] = None,
     ):
@@ -39,6 +42,7 @@ class FrozenVJEPA2VideoEncoder(nn.Module):
         self.max_frames_per_forward = int(max_frames_per_forward or 0)
         self.frames_per_forward_stride = int(frames_per_forward_stride or 0)
         self.freeze_backbone = bool(freeze_backbone)
+        self.fixed_shape_two_frame = bool(fixed_shape_two_frame)
         layer_aggregation = dict(layer_aggregation or {})
         self.layer_aggregation_enabled = bool(layer_aggregation.get("enabled", False))
         self.layer_aggregation_last_k = int(layer_aggregation.get("last_k", 1))
@@ -60,21 +64,29 @@ class FrozenVJEPA2VideoEncoder(nn.Module):
             sys.path.insert(0, str(self.repo_path))
 
         try:
-            from src.hub.backbones import _clean_backbone_key, vjepa2_1_vit_large_384
+            from src.hub import backbones
         except Exception as exc:  # pragma: no cover - depends on local V-JEPA env
             raise ImportError(
                 "Failed to import the local V-JEPA2.1 repo. Install its minimal requirements "
                 "(for example einops/beartype) or check visual_encoder.repo_path."
             ) from exc
 
-        encoder, _ = vjepa2_1_vit_large_384(pretrained=False)
+        factories = {
+            "vit_base": "vjepa2_1_vit_base_384",
+            "vit_large": "vjepa2_1_vit_large_384",
+        }
+        if backbone not in factories:
+            raise ValueError(f"Unsupported V-JEPA2.1 backbone: {backbone!r}")
+        encoder, predictor = getattr(backbones, factories[backbone])(pretrained=False)
+        del predictor
+        encoder.use_activation_checkpointing = bool(use_activation_checkpointing)
         checkpoint = torch.load(self.weights_path, map_location="cpu")
         if self.checkpoint_key not in checkpoint:
             raise KeyError(
                 f"Checkpoint {self.weights_path} has no key {self.checkpoint_key!r}; "
                 f"available keys: {sorted(checkpoint.keys())}"
             )
-        state_dict = _clean_backbone_key(dict(checkpoint[self.checkpoint_key]))
+        state_dict = backbones._clean_backbone_key(dict(checkpoint[self.checkpoint_key]))
         encoder.load_state_dict(state_dict, strict=bool(strict_load))
 
         self.encoder = encoder
@@ -292,6 +304,8 @@ class FrozenVJEPA2VideoEncoder(nn.Module):
         frame_validity: Optional[torch.Tensor] = None,
         camera_validity: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
+        if self.fixed_shape_two_frame and video.dim() == 6 and video.shape[1] == 2:
+            return self._forward_fixed_two_frame(video, frame_validity, camera_validity)
         if video.dim() == 6:
             bsz, t_steps, n_camera, channels, height, width = video.shape
             flat_video = video.permute(0, 2, 1, 3, 4, 5).reshape(
@@ -366,6 +380,41 @@ class FrozenVJEPA2VideoEncoder(nn.Module):
                 stride_frames=self.frames_per_forward_stride,
             )
         return self._encode_preprocessed(x)
+
+    def _forward_fixed_two_frame(
+        self,
+        video: torch.Tensor,
+        frame_validity: Optional[torch.Tensor],
+        camera_validity: Optional[torch.Tensor],
+    ) -> torch.Tensor:
+        """Keep a static B*camera batch; duplicate a lone real frame on device.
+
+        LayerNorm/attention never mixes video streams, so encoding a masked
+        camera cannot change a valid camera's output or parameter gradient.
+        This avoids nonzero/unique/tolist and data-dependent Python groups.
+        """
+        bsz, _, cameras, channels, height, width = video.shape
+        flat = video.permute(0, 2, 1, 3, 4, 5).reshape(bsz * cameras, 2, channels, height, width)
+        camera_valid = (
+            torch.ones(bsz * cameras, device=video.device, dtype=torch.bool)
+            if camera_validity is None else camera_validity.to(device=video.device, dtype=torch.bool).reshape(-1)
+        )
+        if frame_validity is not None:
+            valid = frame_validity.to(device=video.device, dtype=torch.bool)
+            if valid.ndim == 2 and valid.shape == (bsz, 2):
+                valid = valid[:, None, :].expand(bsz, cameras, 2)
+            elif valid.ndim == 3 and valid.shape == (bsz, 2, cameras):
+                valid = valid.permute(0, 2, 1)
+            elif valid.ndim != 3 or valid.shape != (bsz, cameras, 2):
+                raise ValueError("Two-frame validity must be [B,2], [B,2,cameras], or [B,cameras,2]")
+            valid = valid.reshape(bsz * cameras, 2)
+            torch._assert_async((valid.any(dim=1) | ~camera_valid).all(), "Every valid camera needs at least one real frame")
+            first = torch.where(valid[:, 0, None, None, None], flat[:, 0], flat[:, 1])
+            second = torch.where(valid[:, 1, None, None, None], flat[:, 1], flat[:, 0])
+            flat = torch.stack((first, second), dim=1)
+        encoded = self._encode_preprocessed(self._preprocess(flat))
+        encoded = encoded * camera_valid[:, None, None, None].to(encoded.dtype)
+        return encoded.reshape(bsz, cameras, *encoded.shape[1:])
 
     def _forward_variable_lengths(
         self,

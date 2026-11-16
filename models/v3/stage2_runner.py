@@ -19,6 +19,7 @@ from models.v2.losses import temporal_smooth_loss
 from models.v2.vjepa2 import FrozenVJEPA2VideoEncoder
 
 from .action import V3ActionEncoder
+from .dinov3 import DINOv3VideoEncoder, two_frame_validity
 from .latent_codec import (
     V3ActionLatentCodec,
     V3LatentContract,
@@ -369,7 +370,7 @@ class _DirectActionTargetLayout(nn.Module):
 
 
 class V3Stage2Runner(nn.Module):
-    """Own frozen codec/vision modules and the trainable latent velocity field."""
+    """Own the frozen codec, optional trainable vision, and latent velocity field."""
 
     def __init__(
         self,
@@ -604,7 +605,32 @@ class V3Stage2Runner(nn.Module):
                 }
 
 
+        warp_cfg = dict(codec_cfg.get("geometry_warp", {}))
+        if bool(warp_cfg.get("enabled", False)):
+            if self.diffusion_target != "action_latent" or not self.codec.normalization_enabled:
+                raise ValueError("Geometry warp requires normalized action_latent targets")
+            from .geometry_warp import NonlinearGeometryWarp
+            warp = NonlinearGeometryWarp.from_file(
+                warp_cfg["artifact_path"], expected_sha256=warp_cfg["artifact_sha256"]
+            )
+            bound = warp.metadata
+            if bound.get("latent_statistics_sha256") != self.latent_statistics_metadata["file_sha256"]:
+                raise ValueError("Geometry warp was fitted with different latent statistics")
+            if bound.get("dataset_paths") != self.config.get("data", {}).get("dataset_paths"):
+                raise ValueError("Geometry warp training dataset selection mismatch")
+            if bound.get("temporal_sampling") != self.config.get("data", {}).get("temporal_sampling"):
+                raise ValueError("Geometry warp temporal sampling mismatch")
+            warp_dim = getattr(warp, "dim", None)
+            if warp_dim is None:
+                warp_dim = warp.q.shape[0]
+            if warp_dim != self.contract.latent_dim:
+                raise ValueError("Geometry warp latent dimension mismatch")
+            self.codec.geometry_warp = warp
+
+
         visual_cfg = dict(model_cfg.get("actor_visual", {}))
+        self.visual_dim = int(visual_cfg.get("hidden_dim", 1024))
+        self.freeze_visual = bool(visual_cfg.get("freeze", True))
         self.camera_names = tuple(visual_cfg.get(
             "camera_names", ("first_person", "wrist_left", "wrist_right")
         ))
@@ -624,22 +650,43 @@ class V3Stage2Runner(nn.Module):
             camera_embedding.detach().clone(),
         )
         self.visual_feature_source = str(visual_cfg.get("feature_source", "raw_video")).lower()
-        self.visual_encoder: FrozenVJEPA2VideoEncoder | None = None
+        self.visual_encoder: nn.Module | None = None
         if self.visual_feature_source == "raw_video":
-            self.visual_encoder = FrozenVJEPA2VideoEncoder(
-                repo_path=visual_cfg["repo_path"],
-                weights_path=visual_cfg["weights_path"],
-                checkpoint_key=visual_cfg.get("checkpoint_key", "ema_encoder"),
-                image_size=int(visual_cfg.get("image_size", 384)),
-                patch_size=int(visual_cfg.get("patch_size", 16)),
-                tubelet_size=int(visual_cfg.get("tubelet_size", 2)),
-                max_frames_per_forward=2,
-                freeze_backbone=True,
-                strict_load=bool(visual_cfg.get("strict_load", True)),
-                layer_aggregation={"enabled": False},
-            )
+            visual_type = str(visual_cfg.get("type", "vjepa2_1")).lower()
+            if visual_type == "dinov3":
+                self.visual_encoder = DINOv3VideoEncoder(
+                    repo_path=visual_cfg["repo_path"],
+                    weights_path=visual_cfg["weights_path"],
+                    image_size=int(visual_cfg.get("image_size", 384)),
+                    patch_size=int(visual_cfg.get("patch_size", 16)),
+                    freeze_backbone=self.freeze_visual,
+                    strict_load=bool(visual_cfg.get("strict_load", True)),
+                    temporal_aggregation=str(visual_cfg.get("temporal_aggregation", "concat")),
+                )
+            elif visual_type == "vjepa2_1":
+                self.visual_encoder = FrozenVJEPA2VideoEncoder(
+                    repo_path=visual_cfg["repo_path"],
+                    weights_path=visual_cfg["weights_path"],
+                    checkpoint_key=visual_cfg.get("checkpoint_key", "ema_encoder"),
+                    image_size=int(visual_cfg.get("image_size", 384)),
+                    patch_size=int(visual_cfg.get("patch_size", 16)),
+                    tubelet_size=int(visual_cfg.get("tubelet_size", 2)),
+                    max_frames_per_forward=2,
+                    freeze_backbone=self.freeze_visual,
+                    backbone=str(visual_cfg.get("backbone", "vit_large")),
+                    use_activation_checkpointing=bool(visual_cfg.get("use_activation_checkpointing", False)),
+                    fixed_shape_two_frame=bool(visual_cfg.get("fixed_shape_two_frame", False)),
+                    strict_load=bool(visual_cfg.get("strict_load", True)),
+                    layer_aggregation={"enabled": False},
+                )
+            else:
+                raise ValueError(f"Unsupported actor_visual.type: {visual_type!r}")
+            if self.visual_encoder.output_dim != self.visual_dim:
+                raise ValueError("actor_visual.hidden_dim must match the backbone output width")
         elif self.visual_feature_source not in {"precomputed", "dense_cache"}:
             raise ValueError("actor_visual.feature_source must be raw_video, precomputed, or dense_cache")
+        elif not self.freeze_visual:
+            raise ValueError("Visual fine-tuning requires actor_visual.feature_source=raw_video")
 
         dit_cfg = dict(model_cfg.get("latent_dit", {}))
         if self.diffusion_target == "raw_action":
@@ -648,6 +695,32 @@ class V3Stage2Runner(nn.Module):
             self.target_dim = self.decoder.action_dim
         else:
             self.target_dim = self.contract.latent_dim
+        self.target_transform = None
+        target_transform_cfg = dict(model_cfg.get("raw_geometry_transform", {}))
+        if bool(target_transform_cfg.get("enabled", False)):
+            if self.diffusion_target != "raw_action":
+                raise ValueError("raw_geometry_transform requires raw_action target")
+            from .geometry_warp import NonlinearGeometryWarp
+            transform = NonlinearGeometryWarp.from_file(
+                target_transform_cfg["artifact_path"],
+                expected_sha256=target_transform_cfg["artifact_sha256"],
+            )
+            transform_dim = getattr(transform,"dim",None)
+            if transform_dim is None:
+                transform_dim = transform.q.shape[0]
+            if transform_dim != self.target_dim:
+                raise ValueError("Raw geometry target dimension mismatch")
+            bound = transform.metadata
+            if bound.get("diffusion_target") != "raw_action":
+                raise ValueError("Raw geometry artifact has incompatible source space")
+            if bound.get("dataset_paths") != self.config.get("data", {}).get("dataset_paths"):
+                raise ValueError("Raw geometry artifact dataset mismatch")
+            if bound.get("temporal_sampling") != self.config.get("data", {}).get("temporal_sampling"):
+                raise ValueError("Raw geometry artifact temporal sampling mismatch")
+            actual = sorted(file_sha256(path) for path in _configured_action_normalizer_paths(self.config))
+            if actual != bound.get("action_normalizer_hashes"):
+                raise ValueError("Raw geometry artifact action normalizer mismatch")
+            self.target_transform = transform
         dit_cfg.update({
             "latent_dim": self.target_dim,
             "token_count": self.contract.token_count,
@@ -722,8 +795,8 @@ class V3Stage2Runner(nn.Module):
             raise ValueError(f"Unsupported V3 Stage-2 stage: {stage!r}")
         self.codec.freeze()
         if self.visual_encoder is not None:
-            self.visual_encoder.eval()
-            self.visual_encoder.requires_grad_(False)
+            self.visual_encoder.requires_grad_(not self.freeze_visual)
+            self.visual_encoder.train(self.training and not self.freeze_visual)
         self.ema_dit.eval()
         self.ema_dit.requires_grad_(False)
         self.dit.requires_grad_(True)
@@ -732,7 +805,7 @@ class V3Stage2Runner(nn.Module):
         super().train(mode)
         self.codec.train(False)
         if self.visual_encoder is not None:
-            self.visual_encoder.eval()
+            self.visual_encoder.train(mode and not self.freeze_visual)
         self.ema_dit.eval()
         return self
 
@@ -771,25 +844,34 @@ class V3Stage2Runner(nn.Module):
                     f"raw actor_images must be [B,2,{self.num_cameras},3,H,W], "
                     f"got {tuple(actor_images.shape)}"
                 )
-            with torch.no_grad():
+            with torch.set_grad_enabled(torch.is_grad_enabled() and not self.freeze_visual):
                 dense = self.visual_encoder(
                     actor_images,
                     frame_validity=frame_validity,
                     camera_validity=camera_validity,
                 )
+            if getattr(self.visual_encoder, "temporal_aggregation", None) == "concat":
+                if dense.shape[1:] != (self.num_cameras, 2, 576, self.visual_dim):
+                    raise ValueError("DINOv3 concatenation must retain [camera,2,576,channel]")
+                camera_embedding = self.ema_camera_embedding if use_ema_camera_embedding else self.camera_embedding
+                dense = dense + camera_embedding[None, :, None, None, :].to(dense.dtype)
+                valid_frames = two_frame_validity(actor_images, frame_validity, camera_validity)
+                token_validity = valid_frames[..., None].expand(-1, -1, -1, 576)
+                dense = dense * token_validity[..., None].to(dense.dtype)
+                return dense.flatten(1, 3), token_validity.flatten(1)
             if dense.shape[1:4] != (self.num_cameras, 1, 576):
                 raise ValueError(
-                    "three-view/two-frame V-JEPA output must be "
-                    f"[B,{self.num_cameras},1,576,1024], got {tuple(dense.shape)}"
+                    "two-frame visual encoder output must be "
+                    f"[B,{self.num_cameras},1,576,{self.visual_dim}], got {tuple(dense.shape)}"
                 )
             dense = dense[:, :, 0]
         else:
             dense = actor_images
             if dense.ndim == 5 and dense.shape[2] == 1:
                 dense = dense[:, :, 0]
-        if dense.ndim != 4 or dense.shape[1:] != (self.num_cameras, 576, 1024):
+        if dense.ndim != 4 or dense.shape[1:] != (self.num_cameras, 576, self.visual_dim):
             raise ValueError(
-                f"dense actor visual tokens must be [B,{self.num_cameras},576,1024], "
+                f"dense actor visual tokens must be [B,{self.num_cameras},576,{self.visual_dim}], "
                 f"got {tuple(dense.shape)}"
             )
         camera_embedding = (
@@ -802,6 +884,27 @@ class V3Stage2Runner(nn.Module):
         dense = dense * token_validity.unsqueeze(-1).to(dtype=dense.dtype)
         return dense.flatten(start_dim=1, end_dim=2), token_validity.flatten(start_dim=1)
 
+    def transform_target(self, value: torch.Tensor, feature_validity=None) -> torch.Tensor:
+        transform = getattr(self, "target_transform", None)
+        if getattr(transform,"preserves_source_validity",False):
+            return transform(value,feature_validity=feature_validity)
+        return value if transform is None else transform(value)
+
+    def inverse_target(self, value: torch.Tensor, feature_validity=None) -> torch.Tensor:
+        transform = getattr(self, "target_transform", None)
+        if getattr(transform,"preserves_source_validity",False):
+            return transform.inverse(value,feature_validity=feature_validity)
+        return value if transform is None else transform.inverse(value)
+
+    def target_mse(self, prediction, target, validity):
+        transform = getattr(self, "target_transform", None)
+        if transform is None or getattr(transform,"preserves_source_validity",False) or validity is None or validity.shape != prediction.shape:
+            return masked_latent_mse(prediction, target, validity)
+        from .linear_geometry import projected_valid_residual
+        # Preserve source-valid channel semantics after dense feature mixing.
+        error = projected_valid_residual(prediction.float() - target.float(), validity, transform)
+        return error.square().sum() / validity.to(error.dtype).sum().clamp_min(1.)
+
     def compute_loss_stage2(
         self,
         actor_images: torch.Tensor,
@@ -813,6 +916,7 @@ class V3Stage2Runner(nn.Module):
         actor_frame_validity: torch.Tensor | None = None,
         actor_camera_valid_mask: torch.Tensor | None = None,
         task_indices: torch.Tensor | None = None,
+        loss_scales: Mapping[str, torch.Tensor] | None = None,
         **_: Any,
     ) -> dict[str, torch.Tensor]:
         if self.diffusion_target != "action_latent":
@@ -830,7 +934,7 @@ class V3Stage2Runner(nn.Module):
                     else self.decoder.select_target(future_valid).bool()
                 )
             else:
-                clean_latent = future_action
+                clean_latent = self.transform_target(future_action,feature_validity=future_valid)
                 loss_validity = None if future_valid is None else future_valid.bool()
         else:
             with torch.no_grad():
@@ -885,9 +989,9 @@ class V3Stage2Runner(nn.Module):
                 "clean_action_std": clean_latent.detach().float().std(),
             }
 
-        flow_loss = masked_latent_mse(output["velocity"], velocity_target, loss_validity)
+        flow_loss = self.target_mse(output["velocity"], velocity_target, loss_validity)
         repa_loss = (
-            masked_latent_mse(output["repa_prediction"], clean_latent.detach(), loss_validity)
+            self.target_mse(output["repa_prediction"], clean_latent.detach(), loss_validity)
             if self.dit.repa_enabled
             else flow_loss.new_zeros(())
         )
@@ -895,9 +999,15 @@ class V3Stage2Runner(nn.Module):
             predicted_clean_latent = recover_clean_latent(
                 noisy_latent, output["velocity"], flow_time
             )
-            decoded_action = self.codec.decode_normalized_with_input_grad(
-                predicted_clean_latent, latent_validity
-            )
+            if self.diffusion_target == "raw_action":
+                # The FM endpoint already is normalized D324. Preserve the
+                # baseline's D198 reconstruction/smoothness losses through the
+                # deterministic target-layout selection, without a codec pass.
+                decoded_action = self.decoder.select_target(self.inverse_target(predicted_clean_latent,feature_validity=future_valid))
+            else:
+                decoded_action = self.codec.decode_normalized_with_input_grad(
+                    predicted_clean_latent, latent_validity
+                )
             decode_target = self.decoder.select_target(future_action)
             decode_validity = (
                 None
@@ -913,11 +1023,14 @@ class V3Stage2Runner(nn.Module):
         else:
             decode_loss = flow_loss.new_zeros(())
             smooth_loss = flow_loss.new_zeros(())
+        # DDP supplies one valid-element weight per objective. The default
+        # path is identical to the original single-device training objective.
+        scales = {} if loss_scales is None else loss_scales
         loss = (
-            self.flow_weight * flow_loss
-            + self.repa_weight * repa_loss
-            + self.decode_weight * decode_loss
-            + self.smooth_weight * smooth_loss
+            self.flow_weight * flow_loss * scales.get("flow", 1.0)
+            + self.repa_weight * repa_loss * scales.get("repa", 1.0)
+            + self.decode_weight * decode_loss * scales.get("decode", 1.0)
+            + self.smooth_weight * smooth_loss * scales.get("smooth", 1.0)
         )
         return {
             "loss": loss,
@@ -961,7 +1074,7 @@ class V3Stage2Runner(nn.Module):
                     else self.decoder.select_target(future_valid).bool()
                 )
             else:
-                clean_latent = future_action
+                clean_latent = self.transform_target(future_action,feature_validity=future_valid)
                 loss_validity = None if future_valid is None else future_valid.bool()
         else:
             raw_latent = self.codec.encode_raw(future_action, future_valid)
@@ -1018,9 +1131,9 @@ class V3Stage2Runner(nn.Module):
                 "loss": self.action_reconstruction_weight * action_reconstruction_loss,
             }
         else:
-            flow_loss = masked_latent_mse(output["velocity"], velocity_target, loss_validity)
+            flow_loss = self.target_mse(output["velocity"], velocity_target, loss_validity)
             repa_loss = (
-                masked_latent_mse(output["repa_prediction"], clean_latent, loss_validity)
+                self.target_mse(output["repa_prediction"], clean_latent, loss_validity)
                 if self.ema_dit.repa_enabled
                 else flow_loss.new_zeros(())
             )
@@ -1028,9 +1141,12 @@ class V3Stage2Runner(nn.Module):
                 predicted_clean_latent = recover_clean_latent(
                     noisy_latent, output["velocity"], flow_time
                 )
-                decoded_action = self.codec.decode_normalized(
-                    predicted_clean_latent, latent_validity
-                )
+                if self.diffusion_target == "raw_action":
+                    decoded_action = self.decoder.select_target(self.inverse_target(predicted_clean_latent,feature_validity=future_valid))
+                else:
+                    decoded_action = self.codec.decode_normalized(
+                        predicted_clean_latent, latent_validity
+                    )
                 decode_target = self.decoder.select_target(future_action)
                 decode_validity = (
                     None
@@ -1086,9 +1202,9 @@ class V3Stage2Runner(nn.Module):
                 noise, prediction_fn, num_steps=self.num_inference_steps
             )
         )
-        metrics["latent_mse"] = masked_latent_mse(generated, clean_latent, loss_validity)
-        cosine_generated = generated.float()
-        cosine_target = clean_latent.float()
+        metrics["latent_mse"] = self.target_mse(generated, clean_latent, loss_validity)
+        cosine_generated = self.inverse_target(generated,feature_validity=loss_validity).float()
+        cosine_target = self.inverse_target(clean_latent,feature_validity=loss_validity).float()
         if loss_validity is not None and loss_validity.shape == clean_latent.shape:
             element_mask = loss_validity.to(dtype=cosine_target.dtype)
             cosine_generated = cosine_generated * element_mask
@@ -1102,8 +1218,8 @@ class V3Stage2Runner(nn.Module):
             weight = latent_validity.to(dtype=cosine.dtype)
             metrics["latent_cosine"] = (cosine * weight).sum() / weight.sum().clamp_min(1.0)
         if self.diffusion_target != "action_latent":
-            action_prediction = generated
-            action_target = clean_latent
+            action_prediction = self.inverse_target(generated,feature_validity=loss_validity)
+            action_target = self.inverse_target(clean_latent,feature_validity=loss_validity)
             action_valid = (
                 torch.ones_like(action_target, dtype=torch.bool)
                 if loss_validity is None
@@ -1232,7 +1348,7 @@ class V3Stage2Runner(nn.Module):
         )
         _record_cuda_profile_event(cuda_profile_events, "flow_end")
         decoded = (
-            generated_target
+            self.inverse_target(generated_target,feature_validity=state_validity)
             if self.diffusion_target != "action_latent"
             else self.codec.decode_normalized(generated_target)
         )

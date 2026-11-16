@@ -38,6 +38,7 @@ from infer.policy.v2_stage2 import (
     _infer_d324_runtime_valid_mask,
     _sample_step_history,
 )
+from models.v3.release_paths import prepare_checkpoint, resolve_config
 from models.v3.stage2_runner import V3Stage2Runner, recover_clean_latent
 from train.common.config_loader import load_config
 
@@ -69,7 +70,7 @@ def _read_v3_checkpoint(path_like: str | Path) -> dict[str, Any]:
         raise ValueError(f"v3_stage2 checkpoint is missing model_state_dict: {path}")
     if str(payload.get("stage", "")) != "v3_stage2_latent_flow":
         raise ValueError(f"v3_stage2 checkpoint stage mismatch: {payload.get('stage')!r}")
-    return payload
+    return prepare_checkpoint(payload, path)
 
 
 def _runtime_model_config(
@@ -165,7 +166,7 @@ class V3Stage2PolicyBackend(PolicyBackend):
             raise ValueError("v3_stage2 runner requires checkpoint_path")
 
         self.store = SessionStore()
-        runtime_config = load_config(config.config_path)
+        runtime_config = resolve_config(load_config(config.config_path), config.config_path)
         checkpoint = _read_v3_checkpoint(config.checkpoint_path)
         checkpoint_config = checkpoint.get("config")
         self.model_config = _runtime_model_config(
@@ -183,6 +184,16 @@ class V3Stage2PolicyBackend(PolicyBackend):
             dict(runtime_config.get("simulation", {})).get("deployment", {}) or {}
         )
         self._deployment_only = bool(deployment_cfg.get("inference_only", False))
+        projection_cfg = dict(runtime_config.get("simulation", {}).get("raw_action_projection", {}))
+        self._raw_action_projection = bool(projection_cfg.get("enabled", False))
+        self._action_trace_dir = projection_cfg.get("trace_dir")
+        self._action_trace_limit = int(projection_cfg.get("trace_limit", 32))
+        self._action_trace_count = 0
+        self._action_trace_rng = np.random.default_rng(0)
+        if self._raw_action_projection:
+            if self.model_config.get("model", {}).get("diffusion_target") != "raw_action":
+                raise ValueError("raw_action_projection requires a raw_action checkpoint")
+            self._deployment_only = False
         self.model = V3Stage2Runner(
             self.model_config,
             checkpoint=checkpoint,
@@ -207,7 +218,11 @@ class V3Stage2PolicyBackend(PolicyBackend):
             }
         incompatible = self.model.load_state_dict(checkpoint_state, strict=False)
         unexpected = list(incompatible.unexpected_keys)
-        missing = [key for key in incompatible.missing_keys if not key.startswith("visual_encoder.")]
+        frozen_visual = bool(self.model_config.get("model", {}).get("actor_visual", {}).get("freeze", True))
+        missing = [
+            key for key in incompatible.missing_keys
+            if not (frozen_visual and key.startswith("visual_encoder."))
+        ]
         if unexpected or missing:
             raise ValueError(
                 "V3 checkpoint/model mismatch: "
@@ -231,8 +246,11 @@ class V3Stage2PolicyBackend(PolicyBackend):
         self._compile_startup_warmup = bool(
             compile_cfg.get("startup_strict_warmup", True)
         )
+        self._compile_warmup_strict = environ.get("DEXJOCO_V3_TORCH_COMPILE_MODE") != "default"
         if self._compile_enabled:
-            compile_mode = str(compile_cfg.get("mode", "reduce-overhead"))
+            compile_mode = environ.get(
+                "DEXJOCO_V3_TORCH_COMPILE_MODE", str(compile_cfg.get("mode", "reduce-overhead"))
+            )
             compile_fullgraph = bool(compile_cfg.get("fullgraph", False))
             compile_dynamic = bool(compile_cfg.get("dynamic", False))
             self._compile_input_image_size = int(
@@ -271,8 +289,8 @@ class V3Stage2PolicyBackend(PolicyBackend):
         if self.model.diffusion_target != "action_latent":
             # Direct-action FM already evolves in normalized action space.
             # raw_action is D324 and decoder_action is the legacy D198 layout.
-            self._decode_normalized_with_input_grad = lambda value: value
-            self._decode_normalized = lambda value: value
+            self._decode_normalized_with_input_grad = self.model.inverse_target
+            self._decode_normalized = self.model.inverse_target
         profile_cfg = dict(
             dict(runtime_config.get("simulation", {})).get(
                 "inference_profiling", {}
@@ -419,7 +437,7 @@ class V3Stage2PolicyBackend(PolicyBackend):
         return converted * valid_mask.astype(np.float32)[None, :]
 
     def _warm_up_compiled_modules(self) -> None:
-        """Compile the exact strict-RTC request before a scored episode starts."""
+        """Compile the selected inference path before scored episodes start."""
         started = perf_counter()
         image_size = self._compile_input_image_size
         warmup_metadata: Dict[str, Any] = {}
@@ -441,16 +459,22 @@ class V3Stage2PolicyBackend(PolicyBackend):
             camera_valid_mask=np.ones(self.model.num_cameras, dtype=bool),
         )
         try:
-            self.predict_strict(
-                observation,
-                previous_action_chunk=np.zeros(
-                    (self.pred_horizon, self.action_dim), dtype=np.float32
-                ),
-                inference_delay=0,
-                execute_horizon=min(8, self.pred_horizon),
-                prefix_attention_schedule="exp",
-                max_guidance_weight=5.0,
-            )
+            if self._compile_warmup_strict:
+                self.predict_strict(
+                    observation,
+                    previous_action_chunk=np.zeros(
+                        (self.pred_horizon, self.action_dim), dtype=np.float32
+                    ),
+                    inference_delay=0,
+                    execute_horizon=min(8, self.pred_horizon),
+                    prefix_attention_schedule="exp",
+                    max_guidance_weight=5.0,
+                )
+            else:
+                # Official chunking calls predict(), whose no-grad compiled
+                # graph differs from RTC's differentiable graph. Compile it
+                # before scored episodes, avoiding expired bootstrap chunks.
+                self.predict(observation)
             torch.cuda.synchronize(self.device)
         finally:
             self.store.reset()
@@ -553,11 +577,7 @@ class V3Stage2PolicyBackend(PolicyBackend):
                 cuda_profile_events=cuda_events,
             )
         model_returned = perf_counter()
-        decoded_prefix = (
-            self.model.decoder.select_target(generated_action)
-            if self.model.diffusion_target == "raw_action"
-            else generated_action
-        )
+        decoded_prefix = self._postprocess_raw_action(generated_action, state_validity)
         prefix_np = decoded_prefix[0].detach().float().clamp(-1.0, 1.0).cpu().numpy()
         output_on_cpu = perf_counter()
         self._record_cuda_event(cuda_events, "output_copy_end")
@@ -596,6 +616,46 @@ class V3Stage2PolicyBackend(PolicyBackend):
             model_action=action_normalized.astype(np.float32, copy=False),
             message="V3 actor-only latent-flow inference",
         )
+
+    @torch.no_grad()
+    def _postprocess_raw_action(
+        self, generated_action: torch.Tensor, state_validity: torch.Tensor
+    ) -> torch.Tensor:
+        prefix = (
+            self.model.decoder.select_target(generated_action)
+            if self.model.diffusion_target == "raw_action"
+            else generated_action
+        )
+        if self._raw_action_projection:
+            validity = state_validity.unsqueeze(1).expand_as(generated_action)
+            with self._autocast():
+                latent = self.model.codec.encode_raw(generated_action, validity)
+                prefix = self.model.codec.decode_raw(latent, validity.any(dim=-1))
+        if (
+            self._action_trace_dir
+            and self.store.get().demo_id != "compile-warmup"
+        ):
+            from os import getpid
+
+            # A fixed-size reservoir spans all episodes without retaining every chunk.
+            slot = self._action_trace_count
+            if slot >= self._action_trace_limit:
+                slot = int(self._action_trace_rng.integers(self._action_trace_count + 1))
+            self._action_trace_count += 1
+            if slot >= self._action_trace_limit:
+                return prefix
+            task_id = str(self.store.get().metadata.get("task_id", "unknown"))
+            trace_dir = _resolve_project_path(self._action_trace_dir) / task_id / str(getpid())
+            trace_dir.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(
+                trace_dir / f"chunk_{slot:04d}.npz",
+                raw=generated_action.detach().float().cpu().numpy(),
+                output=prefix.detach().float().cpu().numpy(),
+                valid=state_validity.cpu().numpy(),
+                prediction_index=self._action_trace_count - 1,
+                demo_id=str(self.store.get().demo_id),
+            )
+        return prefix
 
     def predict_strict(
         self,
@@ -732,7 +792,9 @@ class V3Stage2PolicyBackend(PolicyBackend):
                 )["velocity"]
                 self._record_cuda_event(cuda_events, f"flow_dit_{step_index:02d}")
                 clean_latent = recover_clean_latent(z, velocity, tau)
-                terminal_action = self._decode_normalized_with_input_grad(clean_latent)
+                terminal_action = (self.model.inverse_target(clean_latent,feature_validity=state_validity)
+                    if getattr(getattr(self.model,"target_transform",None),"preserves_source_validity",False)
+                    else self._decode_normalized_with_input_grad(clean_latent))
                 self._record_cuda_event(cuda_events, f"flow_decode_{step_index:02d}")
                 velocity = _apply_v3_pi_rtc_velocity_correction(
                     velocity,
@@ -749,12 +811,10 @@ class V3Stage2PolicyBackend(PolicyBackend):
         self._record_cuda_event(cuda_events, "flow_end")
 
         with torch.no_grad(), self._autocast():
-            generated_action = self._decode_normalized(z)
-            decoded_prefix = (
-                self.model.decoder.select_target(generated_action)
-                if full_raw_action_flow
-                else generated_action
-            )
+            generated_action = (self.model.inverse_target(z,feature_validity=state_validity)
+                if getattr(getattr(self.model,"target_transform",None),"preserves_source_validity",False)
+                else self._decode_normalized(z))
+            decoded_prefix = self._postprocess_raw_action(generated_action, state_validity)
         self._record_cuda_event(cuda_events, "decode_end")
         model_returned = perf_counter()
         prefix_np = decoded_prefix[0].detach().float().clamp(-1.0, 1.0).cpu().numpy()

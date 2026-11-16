@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+from dataclasses import replace
 import time
 from pathlib import Path
 from typing import Any, Mapping
@@ -80,6 +81,9 @@ class DexJoCoLocalPolicyClient:
             use_amp=use_amp,
             trust_legacy_checkpoint_normalizer=trust_legacy_checkpoint_normalizer,
             allow_mismatched_checkpoint_normalizer=allow_mismatched_checkpoint_normalizer,
+        )
+        self.required_observation_history_steps = int(
+            getattr(getattr(self.runner, "backend", None), "required_observation_history_steps", 1)
         )
         self.supports_multicamera_rgb = True
         self.expected_camera_names = self._runner_camera_names()
@@ -180,6 +184,9 @@ class DexJoCoLocalPolicyClient:
         visual_features: np.ndarray | None = None,
         vision_attention_mask: np.ndarray | list[bool] | None = None,
         camera_valid_mask: np.ndarray | list[bool] | None = None,
+        image_rgb_history: np.ndarray | None = None,
+        history_steps: np.ndarray | None = None,
+        history_valid_mask: np.ndarray | None = None,
     ) -> np.ndarray:
         obs = self._observation(
             spec=spec,
@@ -189,6 +196,12 @@ class DexJoCoLocalPolicyClient:
             vision_attention_mask=vision_attention_mask,
             camera_valid_mask=camera_valid_mask,
         )
+        if image_rgb_history is not None:
+            obs = replace(
+                obs, image_rgb_history=np.asarray(image_rgb_history, dtype=np.uint8),
+                history_steps=np.asarray(history_steps, dtype=np.int64),
+                history_valid_mask=np.asarray(history_valid_mask, dtype=bool),
+            )
         result = self.runner.infer(obs)
         action = np.asarray(result.action, dtype=np.float32)
         contract = result.action_contract

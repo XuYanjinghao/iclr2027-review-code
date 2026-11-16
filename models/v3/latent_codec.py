@@ -11,6 +11,8 @@ from typing import Any
 import torch
 import torch.nn as nn
 
+from .release_paths import resolve_metadata, find_release_root
+
 
 def file_sha256(path: str | Path, *, chunk_size: int = 8 << 20) -> str:
     """Return a content identity that changes even when a path is overwritten."""
@@ -153,7 +155,7 @@ def load_latent_statistics(
         )
     if not torch.isfinite(mean).all() or not torch.isfinite(std).all() or (std <= 0).any():
         raise ValueError("V3 latent statistics must contain finite mean and positive finite std")
-    return mean, std, dict(payload)
+    return mean, std, resolve_metadata(dict(payload), find_release_root(stats_path))
 
 
 class V3ActionLatentCodec(nn.Module):
@@ -178,6 +180,7 @@ class V3ActionLatentCodec(nn.Module):
         self.action_decoder = action_decoder
         self.eps = float(eps)
         self.normalization_enabled = bool(normalization_enabled)
+        self.geometry_warp: nn.Module | None = None
         mean = torch.as_tensor(latent_mean, dtype=torch.float32).reshape(-1)
         std = torch.as_tensor(latent_std, dtype=torch.float32).reshape(-1)
         if mean.shape != (self.contract.latent_dim,) or std.shape != mean.shape:
@@ -239,11 +242,17 @@ class V3ActionLatentCodec(nn.Module):
     def normalize(self, raw_latent: torch.Tensor) -> torch.Tensor:
         if not self.normalization_enabled:
             return raw_latent
+        if self.geometry_warp is not None:
+            with torch.autocast(device_type=raw_latent.device.type, enabled=False):
+                normalized = (raw_latent.float() - self.latent_mean) / (self.latent_std + self.eps)
+                return self.geometry_warp(normalized)
         return (raw_latent - self.latent_mean.to(dtype=raw_latent.dtype)) / (
             self.latent_std.to(dtype=raw_latent.dtype) + self.eps
         )
 
     def denormalize(self, normalized_latent: torch.Tensor) -> torch.Tensor:
+        if self.geometry_warp is not None:
+            normalized_latent = self.geometry_warp.inverse(normalized_latent)
         if not self.normalization_enabled:
             return normalized_latent
         return normalized_latent * (

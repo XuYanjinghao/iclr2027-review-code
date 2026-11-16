@@ -40,6 +40,17 @@ def main() -> int:
     from dex_runtime.windows_local.run_eval import main as shared_main
     from dex_runtime.linux_loacl.runtime_patches import install_linux_runtime_patches
 
+    # The official evaluator relies on the environment's own pacing/rendering.
+    # Strict-mode patches disable that pacing and must not affect this mode.
+    official = any(
+        value == "--execution-mode=dexjoco_official"
+        or (value == "--execution-mode" and index + 1 < len(sys.argv)
+            and sys.argv[index + 1] == "dexjoco_official")
+        for index, value in enumerate(sys.argv)
+    )
+    if official:
+        return shared_main()
+
     install_linux_runtime_patches(
         _float_option("--controller-hz", 50.0),
         _float_option("--policy-hz", 20.0),

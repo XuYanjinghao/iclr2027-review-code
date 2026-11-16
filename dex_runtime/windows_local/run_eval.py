@@ -1,4 +1,4 @@
-﻿"""Run DexJoCo on Windows with either local or HTTP D324 policy inference."""
+"""Run DexJoCo on Windows with either local or HTTP D324 policy inference."""
 
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ import imageio
 import numpy as np
 import yaml
 
+from dex_runtime.episode_ranges import episode_bounds, resume_episode_index, replay_reset_prefix
 from .vendor import ensure_vendored_dexjoco
 
 ensure_vendored_dexjoco()
@@ -36,7 +37,7 @@ from .local_policy_client import (
 
 VENDORED_SIM_ROOT = Path(__file__).resolve().parents[1] / "third_party" / "dexjoco_sim"
 DEFAULT_CONFIG = VENDORED_SIM_ROOT / "configs" / "rand_obj" / "water_plant.yaml"
-DEFAULT_REMOTE_DEMO_PATH = "/path/to/workspace/processed_data_384/DexJoCo-Datasets-LeRobot-converted"
+DEFAULT_REMOTE_DEMO_PATH = "/path/to/DexJoCo-Datasets-LeRobot-converted"
 DEFAULT_LOCAL_DEMO_PATH = str(Path(__file__).resolve().parents[2].parent / "processed_data")
 
 
@@ -105,6 +106,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--reset-path", default="/reset_episode")
     parser.add_argument("--encode-demo-path", default="/encode_demo")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--episode-range", type=int, nargs=2, metavar=("START", "END"),
+                        help="Evaluate zero-based global episode interval [START,END), preserving the base seed/reset stream.")
     parser.add_argument("--rand-full", action="store_true")
     parser.add_argument("--randomize-dynamics", action="store_true")
     parser.add_argument(
@@ -132,10 +135,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--return-horizon", type=int, default=4)
     parser.add_argument(
         "--execution-mode",
-        choices=("auto", "legacy", "strict_scheduler", "strict_rtc", "official_dp"),
+        choices=("auto", "legacy", "strict_scheduler", "strict_rtc", "official_dp", "dexjoco_official"),
         default="legacy",
         help="'auto' selects strict_rtc when the backend supports differentiable PI RTC; otherwise strict_scheduler.",
     )
+    parser.add_argument(
+        "--official-replan-ratio", type=float, default=0.8,
+        help="DexJoCo OpenPI buffer threshold: remaining actions < ratio * 30 (default 0.8).",
+    )
+    parser.add_argument("--official-overlap-mode", choices=("blend", "replace"), default="blend",
+                        help="Official queue overlap: blend normally, or replace directly without fusion.")
+    parser.add_argument("--official-blend-window", type=int, default=0,
+                        help="Blend only the first N overlapping actions; 0 keeps the full official overlap.")
+    parser.add_argument("--official-fast-observations", action="store_true",
+                        help="Avoid unused proprio conversions and redundant RGB copies; preserve rendering, dense frames and environment pacing.")
     parser.add_argument("--controller-hz", type=float, default=50.0)
     parser.add_argument("--policy-hz", type=float, default=20.0)
     parser.add_argument("--latency-safety-margin-ms", type=float, default=40.0)
@@ -257,7 +270,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="仅用于诊断；正式在线执行默认启用腕部与手指 delta limiter。",
     )
+    parser.add_argument("--stop-after-completed-episodes", type=int, default=0,
+                        help="Yield after N complete episodes, preserving the original episode budget for resume.")
+    parser.add_argument("--official-legacy-delta-limiter", action="store_true",
+                        help="Diagnostic only: apply the legacy limiter after official overlap blending.")
     parser.add_argument("--no-video", action="store_true")
+    parser.add_argument("--video-episodes", type=int, default=0,
+                        help="Record only the first N episodes; 0 records all unless --no-video.")
     parser.add_argument("--profile-timing", action="store_true", help="Print per-step timing breakdowns.")
     parser.add_argument("--profile-every", type=int, default=1, help="Print timing every N env steps when profiling.")
     parser.add_argument("--debug-wrist", action="store_true", help="Print D324 wrist current/target deltas before execution.")
@@ -322,6 +341,8 @@ def _resolve_delta_limiter_args(args: argparse.Namespace) -> None:
 
 
 def run(args: argparse.Namespace) -> int:
+    if not 0.0 < args.official_replan_ratio <= 1.0:
+        raise ValueError("official_replan_ratio must be in (0, 1]")
     _resolve_policy_simulation_args(args)
     _resolve_delta_limiter_args(args)
     _configure_mujoco_gl(args.render_mode)
@@ -346,6 +367,7 @@ def run(args: argparse.Namespace) -> int:
         print("No episodes requested; configuration and CLI wiring are valid.")
         return 0
 
+    episode_start, episode_end = episode_bounds(args.episodes, getattr(args, "episode_range", None))
     client = _build_policy_client(args) if _mode_uses_policy(args.mode) else None
     if client is not None and (not args.skip_healthcheck or args.execution_mode == "auto"):
         health = client.validate_health()
@@ -399,14 +421,20 @@ def run(args: argparse.Namespace) -> int:
             if len(episode_results) > int(args.episodes):
                 raise ValueError("resume results contain more episodes than requested")
             successes = sum(int(result.get("success", False)) for result in episode_results)
-            start_episode = len(episode_results)
+            start_episode = resume_episode_index(episode_results, episode_start, episode_end, args.seed)
             print(f"恢复评测：已完成 {start_episode}/{args.episodes}，从下一回合继续", flush=True)
         else:
             successes = 0
             episode_results: list[dict[str, Any]] = []
-            start_episode = 0
-            _write_episode_results(output_dir, args.episodes, episode_results)
-        for episode in range(start_episode, args.episodes):
+            start_episode = episode_start
+            _write_episode_results(output_dir, args.episodes, episode_results, episode_range=getattr(args,"episode_range",None))
+        if getattr(args,"episode_range",None) is not None:
+            print(f"Replaying {start_episode} scene resets for global episode range [{episode_start},{episode_end})",flush=True)
+            replay_reset_prefix(env,start_episode)
+        for episode in range(start_episode, episode_end):
+            if args.stop_after_completed_episodes > 0 and episode >= args.stop_after_completed_episodes:
+                print(f"Yielding after {episode} complete episodes for priority evaluation", flush=True)
+                break
             print(f"开始回合 {episode + 1}/{args.episodes}", flush=True)
             scheduling_metrics: dict[str, Any] = {}
             episode_success = _run_episode(
@@ -432,7 +460,7 @@ def run(args: argparse.Namespace) -> int:
                     "scheduling": scheduling_metrics,
                 }
             )
-            _write_episode_results(output_dir, args.episodes, episode_results)
+            _write_episode_results(output_dir, args.episodes, episode_results, episode_range=getattr(args,"episode_range",None))
             result_sequence_zh = "、".join(
                 "成功" if result["success"] else "失败" for result in episode_results
             )
@@ -563,30 +591,47 @@ def _build_policy_client(args: argparse.Namespace) -> PolicyClient:
             encode_demo_path=args.encode_demo_path,
             jpeg_quality=args.jpeg_quality,
         )
-    return DexJoCoLocalPolicyClient(
-        runner_mode=args.runner_mode,
-        config_path=args.policy_config,
-        checkpoint_path=args.checkpoint_path,
-        stats_path=args.stats_path,
-        latent_stats_path=args.latent_stats_path,
-        device=args.device,
-        use_amp=not args.no_amp,
-        platform_id=args.platform_id,
-        visual_mode=args.visual_mode,
-        allow_synthetic_demo=args.allow_synthetic_demo,
-        trust_legacy_checkpoint_normalizer=args.trust_legacy_checkpoint_normalizer,
-        allow_mismatched_checkpoint_normalizer=(
-            args.allow_mismatched_checkpoint_normalizer
-        ),
-        policy_hz=args.policy_hz,
-        controller_hz=args.controller_hz,
-        strict_safety_margin_ms=args.latency_safety_margin_ms,
-        rtc_execute_horizon=args.rtc_execute_horizon,
-        max_rtc_delay_steps=args.max_rtc_delay_steps,
-        rtc_prefix_attention_schedule=args.rtc_prefix_attention_schedule,
-        rtc_max_guidance_weight=args.rtc_max_guidance_weight,
-        official_dp_replan_ratio=args.official_dp_replan_ratio,
-    )
+    # CUDA Graph trees created during main-thread warmup cannot be reused
+    # safely by the official executor's inference thread on current PyTorch.
+    # Retain compiled kernels, using the mode without CUDA Graph capture.
+    compile_key = "DEXJOCO_V3_TORCH_COMPILE_MODE"
+    previous_compile_mode = os.environ.get(compile_key)
+    official = args.execution_mode == "dexjoco_official"
+    if official:
+        os.environ[compile_key] = "default"
+        print("[dexjoco_official] torch.compile mode=default (no CUDA Graph capture)")
+    try:
+        return DexJoCoLocalPolicyClient(
+            runner_mode=args.runner_mode,
+            config_path=args.policy_config,
+            checkpoint_path=args.checkpoint_path,
+            stats_path=args.stats_path,
+            latent_stats_path=args.latent_stats_path,
+            device=args.device,
+            use_amp=not args.no_amp,
+            platform_id=args.platform_id,
+            visual_mode=args.visual_mode,
+            allow_synthetic_demo=args.allow_synthetic_demo,
+            trust_legacy_checkpoint_normalizer=args.trust_legacy_checkpoint_normalizer,
+            allow_mismatched_checkpoint_normalizer=(
+                args.allow_mismatched_checkpoint_normalizer
+            ),
+            policy_hz=args.policy_hz,
+            controller_hz=args.controller_hz,
+            strict_safety_margin_ms=args.latency_safety_margin_ms,
+            rtc_execute_horizon=args.rtc_execute_horizon,
+            max_rtc_delay_steps=args.max_rtc_delay_steps,
+            rtc_prefix_attention_schedule=args.rtc_prefix_attention_schedule,
+            rtc_max_guidance_weight=args.rtc_max_guidance_weight,
+            official_dp_replan_ratio=args.official_dp_replan_ratio,
+        )
+    finally:
+        if official:
+            if previous_compile_mode is None:
+                os.environ.pop(compile_key, None)
+            else:
+                os.environ[compile_key] = previous_compile_mode
+
 
 
 def _validate_demo_args(args: argparse.Namespace) -> None:
@@ -732,7 +777,10 @@ def _run_episode(
             interrupted = video_dir.with_name(f"{video_dir.name}_interrupted_{int(time.time())}_{suffix}")
             suffix += 1
         video_dir.rename(interrupted)
-    video_writers = _open_video_writers(video_dir, env.get_raw_images()) if not args.no_video else None
+    record_this_episode = not args.no_video and (
+        int(getattr(args, "video_episodes", 0)) == 0 or episode < args.video_episodes
+    )
+    video_writers = _open_video_writers(video_dir, env.get_raw_images()) if record_this_episode else None
     step = 0
     max_steps = int(args.max_steps_per_episode)
     exec_horizon = max(1, int(args.exec_horizon))
@@ -740,6 +788,12 @@ def _run_episode(
     action_interpolator: _ActionInterpolator | None = None
 
     try:
+        if args.execution_mode == "dexjoco_official" and _mode_uses_policy(args.mode):
+            return _run_official_episode(
+                env=env, adapter=adapter, client=client, env_name=env_name,
+                dual_arm=dual_arm, episode=episode, args=args,
+                video_writers=video_writers, metrics=scheduling_metrics,
+            )
         if video_writers is not None:
             _append_video_frames(video_writers, env.get_raw_images())
         if args.execution_mode != "legacy" and args.mode in {"act-infer", "act-print"}:
@@ -863,7 +917,7 @@ def _run_episode(
                     return env.is_success
     finally:
         _close_video_writers(video_writers)
-        if not args.no_video:
+        if record_this_episode:
             result = "success" if env.is_success else "failure"
             final_video_dir = output_dir / f"episode_{episode:02d}_{result}"
             if final_video_dir.exists():
@@ -951,6 +1005,140 @@ def _run_demo_replay_episode(
 
     print(f"Demo replay finished after {total_steps} steps; success={env.is_success}")
     return env.is_success
+
+
+def _run_official_episode(
+    *, env, adapter, client, env_name, dual_arm, episode, args,
+    video_writers, metrics=None,
+) -> bool:
+    """Match upstream's receive -> step/stay -> video -> request ordering."""
+    from collections import deque
+    from dataclasses import replace
+    from .official_chunk_executor import OfficialChunkExecutor
+
+    # Blend in the same native xyz/rotvec/hand space as upstream. D324 needs
+    # conversion first; optional execution delta limiters would alter that blend.
+    conversion_adapter = DexJoCoD324Adapter(replace(
+        adapter.config, max_wrist_delta=None, max_hand_delta=None,
+    ))
+    executor = OfficialChunkExecutor(
+        client.infer,
+        lambda row: _policy_action_to_env(args, conversion_adapter, row, dual_arm),
+        dual_arm=dual_arm, replan_ratio=args.official_replan_ratio,
+        overlap_mode=args.official_overlap_mode,
+        blend_window=args.official_blend_window,
+    )
+    wall_started = time.perf_counter()
+    step = 0
+    staying = False
+    stays = 0
+    history_length = max(1, int(getattr(client, "required_observation_history_steps", 1)))
+    image_history = deque(maxlen=history_length)
+    latest_payload = None
+    latest_obs = None
+    latest_step = -1
+    fast_observations = bool(getattr(args, "official_fast_observations", False))
+
+    def capture_observation():
+        nonlocal latest_payload, latest_step, latest_obs
+        obs = _get_runtime_policy_obs(env, args=args, client=client)
+        latest_obs = obs
+        proprio = None if fast_observations else adapter.observation_to_proprio_d324(obs, dual_arm)
+        rgb, mask = _extract_policy_rgb(
+            obs, raw_images=env.get_raw_images(), preferred_key=args.rgb_key,
+            client=client, camera_mapping=getattr(env, "camera_mapping", {}),
+            generic_wrist_side=None if dual_arm else args.single_arm_side,
+        )
+        latest_payload = dict(
+            spec=DexJoCoRequestSpec(
+                task_id=env_name, episode_id=f"{episode:06d}",
+                robot_id=args.robot_id, step=step,
+            ),
+            rgb=None if rgb is None else rgb.copy(),
+            camera_valid_mask=None if mask is None else mask.copy(),
+        )
+        if not fast_observations:
+            latest_payload["proprio_d324"] = _policy_proprio(args, obs, proprio, dual_arm).copy()
+        if history_length > 1 and rgb is not None:
+            # The snapshot is immutable after capture; history/request readers
+            # never modify it. A request's stacked history still owns its data.
+            image_history.append((step, latest_payload["rgb"] if fast_observations else rgb.copy()))
+
+        latest_step = step
+
+    def request_observation():
+        if latest_step != step:
+            capture_observation()
+        payload = dict(latest_payload)
+        if fast_observations:
+            proprio = adapter.observation_to_proprio_d324(latest_obs, dual_arm)
+            payload["proprio_d324"] = _policy_proprio(args, latest_obs, proprio, dual_arm).copy()
+        if history_length > 1 and image_history:
+            payload.update(
+                image_rgb_history=np.stack([frame for _, frame in image_history]),
+                history_steps=np.asarray([index for index, _ in image_history], dtype=np.int64),
+                history_valid_mask=np.ones(len(image_history), dtype=bool),
+            )
+        executor.request(step, **payload)
+
+    print("[dexjoco_official] upstream buffer/overlap, "
+          f"overlap_mode={args.official_overlap_mode}, blend_window={args.official_blend_window}; "
+          f"replan when remaining < {args.official_replan_ratio:g} * 30; "
+          "environment owns step timing")
+    try:
+        request_observation()
+        if video_writers is not None:
+            _append_video_frames(video_writers, env.get_raw_images())
+        while True:
+            executor.receive(step)
+            if executor.actions:
+                item = executor.actions.popleft()
+                assert item.timestamp == step
+                if args.mode in {"act-print", "print"}:
+                    env.stay(continue_stay=staying)
+                    staying = True
+                else:
+                    target = item.action
+                    if bool(getattr(args, "official_legacy_delta_limiter", False)):
+                        target = adapter._limit_delta(target)
+                    env.step(target)
+                    staying = False
+            else:
+                env.stay(continue_stay=staying)
+                staying = True
+                stays += 1
+            step += 1
+            if video_writers is not None:
+                _append_video_frames(video_writers, env.get_raw_images())
+            # Keep the policy's trained visual context even between replans.
+            # This changes observation packaging, not the upstream action queue.
+            if history_length > 1:
+                capture_observation()
+            if executor.needs_observation:
+                request_observation()
+            if step % 30 == 0:
+                print(f"[dexjoco_official] step={step} buffer={len(executor.actions)} "
+                      f"requests={executor.requests} stay={stays}")
+            if env.is_done or (args.max_steps_per_episode > 0 and step >= args.max_steps_per_episode):
+                if metrics is not None:
+                    metrics.update(
+                        controller_ticks=step, official_replan_ratio=args.official_replan_ratio,
+                        official_overlap_mode=args.official_overlap_mode,
+                        official_blend_window=args.official_blend_window,
+                        official_fast_observations=fast_observations,
+                        wall_seconds=time.perf_counter()-wall_started,
+                        actual_sim_steps_per_second=step/max(time.perf_counter()-wall_started,1e-9),
+                        inference_p50_ms=float(np.percentile(executor.inference_ms,50)) if getattr(executor,'inference_ms',[]) else None,
+                        inference_p95_ms=float(np.percentile(executor.inference_ms,95)) if getattr(executor,'inference_ms',[]) else None,
+                        conversion_total_ms=sum(getattr(executor,'conversion_ms',[])),
+                        official_threshold_horizon=30, inference_requests=executor.requests,
+                        stale_discarded=executor.expired_actions, underflow_count=stays,
+                        hold_last_count=stays,
+                    )
+                print("Success!" if env.is_success else "Failed")
+                return env.is_success
+    finally:
+        executor.close()
 
 
 def _run_strict_episode(
@@ -1714,6 +1902,7 @@ def _write_episode_results(
     output_dir: Path,
     episodes_requested: int,
     results: list[dict[str, Any]],
+    *, episode_range: tuple[int,int] | list[int] | None = None,
 ) -> Path:
     """Atomically persist per-episode outcomes so partial runs remain inspectable."""
     results_path = output_dir / "episode_results.json"
@@ -1724,6 +1913,8 @@ def _write_episode_results(
         "successes": sum(int(result["success"]) for result in results),
         "results": results,
     }
+    if episode_range is not None:
+        payload["episode_range"] = list(episode_range)
     temporary_path.write_text(
         json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",

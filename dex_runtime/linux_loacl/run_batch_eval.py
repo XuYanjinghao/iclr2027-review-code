@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dex_runtime.egl_device import egl_device_id
+
 import argparse
 import csv
 import hashlib
@@ -34,7 +36,7 @@ KNOWN_RAND_OBJ_TASKS = (
     "water_plant",
 )
 ALLOWED_CONFIG_SETS = {"rand_obj", "rand_full", "multi_task", "ipad_reasoning"}
-ALLOWED_TEST_MODES = {"standard", "formal"}
+ALLOWED_TEST_MODES = {"standard", "formal", "formal_seed0"}
 FORMAL_EVALUATION_SEEDS = (0, 1, 2)
 FORMAL_EPISODES_PER_SEED = 50
 
@@ -284,18 +286,21 @@ def _validate_config(config: dict[str, Any]) -> None:
     seeds = _evaluation_seeds(config)
     if len(seeds) != len(set(seeds)):
         raise ValueError("seeds contains duplicate values")
-    if test_mode == "formal":
-        if seeds != FORMAL_EVALUATION_SEEDS:
-            raise ValueError("formal test mode requires exactly seeds: [0, 1, 2]")
+    if test_mode in {"formal", "formal_seed0"}:
+        expected_seeds = (0,) if test_mode == "formal_seed0" else FORMAL_EVALUATION_SEEDS
+        if seeds != expected_seeds:
+            raise ValueError(f"{test_mode} test mode requires exactly seeds: {list(expected_seeds)}")
         if episodes_per_seed != FORMAL_EPISODES_PER_SEED:
             raise ValueError("formal test mode requires exactly runs_per_seed: 50")
     if int(config.get("return_horizon", 0)) < 0:
         raise ValueError("return_horizon cannot be negative")
     execution_mode = str(config.get("execution_mode", "strict_scheduler"))
-    if execution_mode not in {"auto", "legacy", "strict_scheduler", "strict_rtc", "official_dp"}:
+    if execution_mode not in {"auto", "legacy", "strict_scheduler", "strict_rtc", "official_dp", "dexjoco_official"}:
         raise ValueError(
-            "execution_mode must be auto, legacy, strict_scheduler, strict_rtc, or official_dp"
+            "execution_mode must be auto, legacy, strict_scheduler, strict_rtc, official_dp, or dexjoco_official"
         )
+    if not 0.0 < float(config.get("official_replan_ratio", 0.8)) <= 1.0:
+        raise ValueError("official_replan_ratio must be in (0, 1]")
     controller_hz = float(config.get("controller_hz", 50))
     policy_hz = float(config.get("policy_hz", 20))
     if policy_hz <= 0 or controller_hz < policy_hz:
@@ -506,7 +511,7 @@ def build_plans(config: dict[str, Any]) -> list[EvaluationPlan]:
         task_names = configured_tasks or _checkpoint_tasks(
             checkpoint,
             run_name,
-            allow_name_fallback=str(config.get("test_mode", "standard")) != "formal",
+            allow_name_fallback=str(config.get("test_mode", "standard")) not in {"formal", "formal_seed0"},
         )
         task_configs: list[Path] = []
         for task_name in task_names:
@@ -610,6 +615,12 @@ def _evaluation_command(
         str(config.get("rtc_prefix_attention_schedule", "exp")),
         "--rtc-max-guidance-weight",
         str(float(config.get("rtc_max_guidance_weight", 5.0))),
+        "--official-overlap-mode",
+        str(config.get("official_overlap_mode", "blend")),
+        "--official-blend-window",
+        str(int(config.get("official_blend_window", 0))),
+        "--official-replan-ratio",
+        str(float(config.get("official_replan_ratio", 0.8))),
         "--official-dp-replan-ratio",
         str(float(config.get("official_dp_replan_ratio", 0.5))),
         "--action-interval-ms",
@@ -628,9 +639,10 @@ def _evaluation_command(
     if plan.latent_stats_path is not None:
         command += ["--latent-stats-path", str(plan.latent_stats_path)]
     stats_path = str(config.get("stats_path", ""))
-    if stats_path:
-        command += ["--stats-path", str(_resolve_path(stats_path, "stats_path"))]
+    # An empty override selects the checkpoint-bound normalizer, not a CLI default.
+    command += ["--stats-path", str(_resolve_path(stats_path, "stats_path")) if stats_path else ""]
     boolean_flags = {
+        "official_fast_observations": "--official-fast-observations",
         "resume": "--resume",
         "randomize_dynamics": "--randomize-dynamics",
         "zero_proprio": "--zero-proprio",
@@ -881,7 +893,7 @@ def _run_checkpoint_plan(
     plan_environment = environment.copy()
     if gpu_id is not None:
         plan_environment["CUDA_VISIBLE_DEVICES"] = str(gpu_id)
-        plan_environment["MUJOCO_EGL_DEVICE_ID"] = str(gpu_id)
+        plan_environment["MUJOCO_EGL_DEVICE_ID"] = str(egl_device_id(gpu_id,plan_environment))
     gpu_label = "auto" if gpu_id is None else str(gpu_id)
     print(
         f"{console_prefix}device={device} physical_gpu={gpu_label} MUJOCO_GL={gl_backend} "
@@ -890,7 +902,7 @@ def _run_checkpoint_plan(
     )
 
     seeds = _evaluation_seeds(config)
-    formal_mode = str(config.get("test_mode", "standard")) == "formal"
+    formal_mode = str(config.get("test_mode", "standard")) in {"formal", "formal_seed0"}
     jobs = [
         (task_index, task_name, task_config, seed_index, seed)
         for task_index, (task_name, task_config) in enumerate(
@@ -936,6 +948,21 @@ def _run_checkpoint_plan(
             if formal_mode or len(seeds) > 1
             else f"{task_name}.log"
         )
+        if config.get("resume", False):
+            result_path = task_output / "episode_results.json"
+            if result_path.is_file():
+                payload = json.loads(result_path.read_text(encoding="utf-8"))
+                results = payload.get("results", [])
+                expected_runs = _episodes_per_seed(config)
+                if (int(payload.get("episodes_requested", -1)) == expected_runs
+                        and len(results) == expected_runs
+                        and sorted(int(row["episode"]) for row in results) == list(range(1, expected_runs + 1))):
+                    task_result = _read_task_result(task_name, task_output, 0)
+                    row = {"Model": plan.batch_name,
+                           "ExecutionMode": config.get("execution_mode", "strict_scheduler"),
+                           "Task": task_result.pop("Task"), "Seed": seed, **task_result}
+                    print(f"{console_prefix}Reusing completed {task_name}:seed{seed} ({expected_runs} episodes)", flush=True)
+                    return (task_index, seed_index), row
         job_number = (task_index - 1) * len(seeds) + (seed_index - 1)
         task_gpu_id = (
             task_gpu_ids[job_number % len(task_gpu_ids)] if task_gpu_ids else gpu_id
@@ -952,7 +979,7 @@ def _run_checkpoint_plan(
         job_environment = plan_environment.copy()
         if task_gpu_id is not None:
             job_environment["CUDA_VISIBLE_DEVICES"] = str(task_gpu_id)
-            job_environment["MUJOCO_EGL_DEVICE_ID"] = str(task_gpu_id)
+            job_environment["MUJOCO_EGL_DEVICE_ID"] = str(egl_device_id(task_gpu_id,job_environment))
         gpu_semaphore = gpu_semaphores.get(task_gpu_id)
         if gpu_semaphore is not None:
             gpu_semaphore.acquire()

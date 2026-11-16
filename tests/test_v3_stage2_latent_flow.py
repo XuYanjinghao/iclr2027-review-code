@@ -109,7 +109,7 @@ def test_v3_stage2_config_uses_v2_three_camera_order():
     assert cfg["model"]["state_condition"]["output_dim"] == 768
     assert cfg["training"]["loss_weights"]["smooth"] == 0.01
     codec_cfg = cfg["model"]["latent_codec"]
-    expected_export = "checkpoints/v3_action_decoder/v3_action_representation_with_decoder.pth"
+    expected_export = "checkpoints/v3_action_decoder_last3/v3_stage1_action_decoder_last3_20260906_171350/v3_action_representation_with_decoder.pth"
     assert codec_cfg["encoder_checkpoint"] == expected_export
     assert codec_cfg["decoder_checkpoint"] == expected_export
 
@@ -133,18 +133,12 @@ def test_cached_pick_bucket_config_is_single_task_and_uses_isolated_outputs():
     ]
     assert cfg["model"]["actor_visual"]["num_cameras"] == 2
     assert cfg["data"]["temporal_sampling"]["window_stride"] == 1
-    assert cfg["training"]["batch_size"] == 64
+    assert cfg["training"]["batch_size"] == 128
     assert cfg["data"]["train_loader_batch_size"] == 8
-    assert cfg["data"]["async_batch_prefetch_depth"] == 2
-    assert cfg["data"]["prefetch_factor"] == 2
-    assert cfg["training"]["step_profiler"]["enabled"] is True
-    assert cfg["model"]["actor_visual"]["camera_names"] == [
-        "first_person",
-        "wrist_left",
-        "wrist_right",
-    ]
-    assert cfg["device"] == "cuda"
-    assert cfg["model"]["actor_visual"]["num_cameras"] == 3
+    assert cfg["data"]["async_batch_prefetch_depth"] == 8
+    assert cfg["data"]["prefetch_factor"] == 4
+    assert not cfg["training"].get("step_profiler", {}).get("enabled", False)
+    assert cfg["device"] == "auto"
     assert cfg["model"]["latent_codec"]["statistics_path"].endswith("_pick_bucket.pt")
     dataset = cfg["data"]["dataset_paths"][0]
     assert dataset["checkpoint_bound_action_normalizer"] is True
@@ -609,6 +603,8 @@ def test_decoder_action_target_forward_backward_bypasses_codec_networks_and_repa
     runner.camera_names = ("first_person", "wrist_left", "wrist_right")
     runner.num_cameras = 3
     runner.visual_encoder = None
+    runner.visual_dim = 1024
+    runner.deployment_only = False
     runner.camera_embedding = nn.Parameter(torch.zeros(3, 1024))
     runner.dit = V3LatentDiT({
         "latent_dim": 3,
@@ -799,6 +795,8 @@ def test_stage2_three_camera_dense_tokens_keep_views_and_build_mask():
     runner.camera_names = ("first_person", "wrist_left", "wrist_right")
     runner.num_cameras = 3
     runner.visual_encoder = None
+    runner.visual_dim = 1024
+    runner.deployment_only = False
     runner.camera_embedding = nn.Parameter(torch.zeros(3, 1024))
     dense = torch.randn(2, 3, 576, 1024)
     camera_valid = torch.tensor([[True, True, True], [True, False, True]])
@@ -863,6 +861,8 @@ def test_stage2_pick_bucket_collator_and_runner_use_two_real_cameras():
     runner.camera_names = ("first_person", "wrist_right")
     runner.num_cameras = 2
     runner.visual_encoder = None
+    runner.visual_dim = 1024
+    runner.deployment_only = False
     runner.camera_embedding = nn.Parameter(torch.zeros(2, 1024))
     tokens, token_mask = runner.encode_visual(
         batch["actor_images"],
